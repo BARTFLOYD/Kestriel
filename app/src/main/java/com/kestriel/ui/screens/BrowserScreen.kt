@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kestriel.KestrielApp
+import com.kestriel.ui.theme.spacing
 import com.kestriel.cobalt.CobaltResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -76,6 +79,10 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    // Cobalt media URL pending user confirm before enqueue (SSRF / transparency).
+    var pendingCobaltUrl by remember { mutableStateOf<String?>(null) }
+    var pendingCobaltName by remember { mutableStateOf("cobalt.bin") }
+    var cobaltLoading by remember { mutableStateOf(false) }
 
     fun normalizeAddress(raw: String): String {
         val t = raw.trim()
@@ -94,8 +101,8 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = MaterialTheme.spacing.xs, vertical = MaterialTheme.spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { i, tab ->
@@ -151,9 +158,9 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = MaterialTheme.spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
         ) {
             IconButton(
                 onClick = { webViewRef?.goBack() },
@@ -200,24 +207,28 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = MaterialTheme.spacing.xs, vertical = MaterialTheme.spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
         ) {
             TextButton(
                 onClick = {
-                    val pageUrl = webViewRef?.url ?: address
-                    val name = pageUrl.substringAfterLast('/').substringBefore('?')
-                        .ifBlank { "download.bin" }
-                    app.container.coordinator.enqueueAndPump(
-                        url = pageUrl,
-                        filename = name,
-                        destination = "library",
-                        source = "browser-direct",
-                    )
-                    status = "Direct enqueue: $pageUrl"
+                    scope.launch {
+                        val pageUrl = webViewRef?.url ?: address
+                        val name = pageUrl.substringAfterLast('/').substringBefore('?')
+                            .ifBlank { "download.bin" }
+                        val dest = app.container.settings.settings.first().destination
+                            .ifBlank { "library" }
+                        app.container.coordinator.enqueueAndPump(
+                            url = pageUrl,
+                            filename = name,
+                            destination = dest,
+                            source = "browser-direct",
+                        )
+                        status = "Direct enqueue → $dest: $pageUrl"
+                    }
                 },
             ) {
-                Icon(Icons.Default.Download, contentDescription = null)
+                Icon(Icons.Default.Download, contentDescription = "Download")
                 Text(" Direct")
             }
             TextButton(
@@ -229,44 +240,34 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                             status = "Set Cobalt URL in Settings first"
                             return@launch
                         }
-                        status = "Cobalt…"
-                        val result = withContext(Dispatchers.IO) {
-                            app.container.cobalt.request(snap.cobaltUrl, snap.cobaltKey, pageUrl)
+                        cobaltLoading = true
+                        status = "Asking Cobalt…"
+                        val result = try {
+                            withContext(Dispatchers.IO) {
+                                app.container.cobalt.request(snap.cobaltUrl, snap.cobaltKey, pageUrl)
+                            }
+                        } finally {
+                            cobaltLoading = false
                         }
                         when (result) {
                             is CobaltResult.Tunnel -> {
-                                app.container.coordinator.enqueueAndPump(
-                                    url = result.url,
-                                    filename = result.filename ?: "cobalt.bin",
-                                    destination = "library",
-                                    source = "cobalt",
-                                    resolvedUrl = result.url,
-                                )
-                                status = "Cobalt tunnel enqueued"
+                                pendingCobaltUrl = result.url
+                                pendingCobaltName = result.filename ?: "cobalt.bin"
+                                status = "Confirm Cobalt URL to enqueue"
                             }
                             is CobaltResult.Redirect -> {
-                                app.container.coordinator.enqueueAndPump(
-                                    url = result.url,
-                                    filename = result.filename ?: "cobalt.bin",
-                                    destination = "library",
-                                    source = "cobalt",
-                                    resolvedUrl = result.url,
-                                )
-                                status = "Cobalt redirect enqueued"
+                                pendingCobaltUrl = result.url
+                                pendingCobaltName = result.filename ?: "cobalt.bin"
+                                status = "Confirm Cobalt URL to enqueue"
                             }
                             is CobaltResult.Picker -> {
                                 val first = result.items.firstOrNull()
                                 if (first == null) {
                                     status = "Empty picker"
                                 } else {
-                                    app.container.coordinator.enqueueAndPump(
-                                        url = first.url,
-                                        filename = "cobalt-pick.bin",
-                                        destination = "library",
-                                        source = "cobalt",
-                                        resolvedUrl = first.url,
-                                    )
-                                    status = "Picker: first of ${result.items.size}"
+                                    pendingCobaltUrl = first.url
+                                    pendingCobaltName = "cobalt-pick.bin"
+                                    status = "Confirm picker URL (${result.items.size} options, first shown)"
                                 }
                             }
                             is CobaltResult.Error -> status = result.message
@@ -275,81 +276,150 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 },
             ) { Text("Cobalt") }
         }
+        if (cobaltLoading) {
+            Row(
+                Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text("Working with Cobalt…", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         if (status.isNotBlank()) {
             Text(
                 status,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier.padding(horizontal = MaterialTheme.spacing.sm),
             )
+        }
+        val confirmUrl = pendingCobaltUrl
+        if (confirmUrl != null) {
+            Column(Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs)) {
+                Text(
+                    confirmUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val dest = app.container.settings.settings.first().destination
+                                    .ifBlank { "library" }
+                                app.container.coordinator.enqueueAndPump(
+                                    url = confirmUrl,
+                                    filename = pendingCobaltName,
+                                    destination = dest,
+                                    source = "cobalt",
+                                    resolvedUrl = confirmUrl,
+                                )
+                                status = "Enqueued → $dest: $confirmUrl"
+                                pendingCobaltUrl = null
+                            }
+                        },
+                    ) { Text("Enqueue") }
+                    TextButton(onClick = { pendingCobaltUrl = null; status = "Cancelled" }) {
+                        Text("Cancel")
+                    }
+                }
+            }
         }
 
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                    settings.cacheMode = WebSettings.LOAD_DEFAULT
-                    settings.userAgentString = settings.userAgentString + " Kestriel/1.0"
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            if (activeIndex in tabs.indices) {
-                                tabs[activeIndex] = tabs[activeIndex].copy(progress = newProgress)
-                            }
-                        }
-
-                        override fun onReceivedTitle(view: WebView?, title: String?) {
-                            if (activeIndex in tabs.indices && !title.isNullOrBlank()) {
-                                tabs[activeIndex] = tabs[activeIndex].copy(title = title)
-                            }
-                        }
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): Boolean = false
-
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                            if (url != null) {
-                                address = url
+                // Cheap container first so WebView provider init runs on a later
+                // main-looper turn (ANR finding 2 — avoid barrier stall on first frame).
+                val container = android.widget.FrameLayout(ctx)
+                container.post {
+                    if (webViewRef != null) return@post
+                    val web = WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        settings.userAgentString = settings.userAgentString + " Kestriel/1.0"
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 if (activeIndex in tabs.indices) {
-                                    tabs[activeIndex] = tabs[activeIndex].copy(url = url)
+                                    tabs[activeIndex] = tabs[activeIndex].copy(progress = newProgress)
                                 }
                             }
-                            canGoBack = view?.canGoBack() == true
-                            canGoForward = view?.canGoForward() == true
-                        }
 
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            canGoBack = view?.canGoBack() == true
-                            canGoForward = view?.canGoForward() == true
-                            if (url != null && activeIndex in tabs.indices) {
-                                tabs[activeIndex] = tabs[activeIndex].copy(url = url, progress = 100)
-                                address = url
+                            override fun onReceivedTitle(view: WebView?, title: String?) {
+                                if (activeIndex in tabs.indices && !title.isNullOrBlank()) {
+                                    tabs[activeIndex] = tabs[activeIndex].copy(title = title)
+                                }
                             }
                         }
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val u = request?.url?.toString() ?: return false
+                                if (u.startsWith("https://") || u == "about:blank") return false
+                                // Block non-https navigations (security F4).
+                                return true
+                            }
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                if (url != null) {
+                                    address = url
+                                    if (activeIndex in tabs.indices) {
+                                        tabs[activeIndex] = tabs[activeIndex].copy(url = url)
+                                    }
+                                }
+                                canGoBack = view?.canGoBack() == true
+                                canGoForward = view?.canGoForward() == true
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                canGoBack = view?.canGoBack() == true
+                                canGoForward = view?.canGoForward() == true
+                                if (url != null && activeIndex in tabs.indices) {
+                                    tabs[activeIndex] = tabs[activeIndex].copy(url = url, progress = 100)
+                                    address = url
+                                }
+                            }
+                        }
+                        val start = currentTab().url
+                        if (start.startsWith("https://") || start == "about:blank") {
+                            loadUrl(start)
+                        } else {
+                            loadUrl("about:blank")
+                        }
                     }
-                    loadUrl(currentTab().url)
-                    webViewRef = this
+                    container.addView(
+                        web,
+                        android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                    webViewRef = web
                 }
+                container
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            update = { view ->
-                webViewRef = view
-            },
+            update = { /* webViewRef owned by factory post */ },
         )
 
         DisposableEffect(Unit) {
             onDispose {
-                webViewRef?.apply {
-                    stopLoading()
-                    destroy()
-                }
+                val web = webViewRef
                 webViewRef = null
+                if (web != null) {
+                    // Detach before destroy to avoid barrier / Chromium deadlock (ANR).
+                    (web.parent as? android.view.ViewGroup)?.removeView(web)
+                    web.stopLoading()
+                    web.destroy()
+                }
             }
         }
     }

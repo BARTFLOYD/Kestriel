@@ -71,16 +71,19 @@ object UrlSafety {
         if (!uri.isAbsolute) return null
         if (!uri.scheme.equals("https", ignoreCase = true)) return null
         if (!uri.userInfo.isNullOrEmpty()) return null
+        // Reject weird hierarchical forms
         if (uri.host == null && uri.authority == null) return null
         return uri
     }
 
+    /** Host string that is clearly a non-global literal (no DNS needed). */
     fun isLiteralNonGlobalHost(host: String): Boolean {
         val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")
         if (h == "localhost" || h.endsWith(".localhost")) return true
         return try {
             isNonGlobal(InetAddress.getByName(h))
         } catch (_: Exception) {
+            // Not a literal IP — DNS path will decide.
             false
         }
     }
@@ -89,18 +92,22 @@ object UrlSafety {
         if (addr.isAnyLocalAddress) return true
         if (addr.isLoopbackAddress) return true
         if (addr.isLinkLocalAddress) return true
-        if (addr.isSiteLocalAddress) return true
+        if (addr.isSiteLocalAddress) return true // RFC1918 + IPv6 site-local
         if (addr.isMulticastAddress) return true
+        // IPv4 CGNAT / specials often classified as site-local; also block 169.254.0.0/16 already link-local
         val bytes = addr.address
         if (bytes.size == 4) {
             val b0 = bytes[0].toInt() and 0xff
             val b1 = bytes[1].toInt() and 0xff
+            // 100.64.0.0/10 CGNAT
             if (b0 == 100 && b1 in 64..127) return true
+            // 0.0.0.0/8
             if (b0 == 0) return true
         }
         return false
     }
 
+    /** OkHttp network interceptor: reject if the established route is non-global. */
     fun assertConnectedAddressPublic(address: InetAddress?) {
         if (address == null) return
         if (isNonGlobal(address)) {

@@ -3,17 +3,17 @@ package com.kestriel.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,17 +25,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.ui.PlayerView
 import com.kestriel.KestrielApp
 import com.kestriel.data.db.MediaEntity
 import com.kestriel.player.PlayerController
+import com.kestriel.ui.components.MediaListRow
+import com.kestriel.ui.components.PlayerChrome
+import com.kestriel.ui.theme.spacing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
@@ -47,24 +51,30 @@ fun LibraryScreen(
     val media by app.container.library.observeMedia().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var scanning by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            } catch (_: SecurityException) {
+            // ContentResolver binder calls must leave the main thread (ANR finding 1).
+            val (name, size, mime) = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                } catch (_: SecurityException) {
+                }
+                val n = uri.lastPathSegment?.substringAfterLast('/') ?: "imported"
+                val s = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+                }.getOrDefault(0L)
+                val m = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                Triple(n, s, m)
             }
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "imported"
-            val size = runCatching {
-                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
-            }.getOrDefault(0L)
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val kind = when {
                 mime.startsWith("audio") -> "audio"
                 mime.startsWith("video") -> "video"
@@ -89,73 +99,129 @@ fun LibraryScreen(
         }
     }
 
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Library", style = MaterialTheme.typography.headlineMedium)
-        Button(onClick = { picker.launch(arrayOf("audio/*", "video/*", "*/*")) }) {
-            Text("Import")
+        val treePicker = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree(),
+        ) { treeUri: Uri? ->
+            if (treeUri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                scanning = true
+                scanMessage = "Scanning folder…"
+                try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    } catch (_: SecurityException) {
+                    }
+                    val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+                        treeUri,
+                        android.provider.DocumentsContract.getTreeDocumentId(treeUri),
+                    )
+                    context.contentResolver.query(
+                        children,
+                        arrayOf(
+                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+                        ),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        val idIdx = cursor.getColumnIndex(
+                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        )
+                        val nameIdx = cursor.getColumnIndex(
+                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        )
+                        val mimeIdx = cursor.getColumnIndex(
+                            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        )
+                        val sizeIdx = cursor.getColumnIndex(
+                            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+                        )
+                        while (cursor.moveToNext()) {
+                            val mime = cursor.getString(mimeIdx) ?: continue
+                            if (!mime.startsWith("audio/") && !mime.startsWith("video/")) continue
+                            val docId = cursor.getString(idIdx) ?: continue
+                            val name = cursor.getString(nameIdx) ?: "media"
+                            val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                            val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                                treeUri,
+                                docId,
+                            )
+                            val kind = if (mime.startsWith("audio")) "audio" else "video"
+                            app.container.library.upsertMedia(
+                                MediaEntity(
+                                    id = UUID.randomUUID().toString(),
+                                    name = name,
+                                    kind = kind,
+                                    mime = mime,
+                                    size = size,
+                                    durationMs = 0,
+                                    uri = docUri.toString(),
+                                    addedAt = System.currentTimeMillis(),
+                                    lastPlayedAt = 0,
+                                    positionMs = 0,
+                                    favorite = false,
+                                    source = "saf-scan",
+                                ),
+                            )
+                        }
+                    }
+                }
+                } finally {
+                    scanning = false
+                    scanMessage = ""
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { picker.launch(arrayOf("audio/*", "video/*", "*/*")) }) {
+                Text("Import file")
+            }
+            Button(onClick = { treePicker.launch(null) }) {
+                Text("Scan folder")
+            }
         }
         Text(
             if (media.isEmpty()) "No items yet. Import or download into the library."
             else "${media.size} pieces",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PlayerChrome(playerController)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(media, key = { it.id }) { item ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            playerController.playUri(item.uri, item.name, item.positionMs)
-                            scope.launch {
-                                app.container.library.rememberPosition(
-                                    item.id,
-                                    item.positionMs,
-                                    item.durationMs,
-                                    System.currentTimeMillis(),
-                                )
-                            }
-                        }
-                        .padding(vertical = 4.dp),
-                ) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${item.kind} · ${item.size} B",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
+        if (scanning) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text(scanMessage.ifBlank { "Scanning…" }, style = MaterialTheme.typography.bodyMedium)
             }
         }
-    }
-}
-
-@Composable
-private fun PlayerChrome(controller: PlayerController) {
-    val state by controller.state.collectAsState()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = controller.player
-                    useController = true
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(200.dp),
-            update = { it.player = controller.player },
-        )
-        if (state.title.isNotBlank()) {
-            Text(state.title, style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { controller.toggle() }) {
-                    Text(if (state.playing) "Pause" else "Play")
-                }
-                TextButton(onClick = { controller.setRate(1f) }) { Text("1x") }
-                TextButton(onClick = { controller.setRate(1.5f) }) { Text("1.5x") }
-                TextButton(onClick = { controller.setRate(2f) }) { Text("2x") }
+        PlayerChrome(playerController)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+            items(media, key = { it.id }) { item ->
+                MediaListRow(
+                    title = item.name,
+                    meta = "${item.kind} · ${item.size} B",
+                    onClick = {
+                        playerController.playUri(item.uri, item.name, item.positionMs)
+                        scope.launch {
+                            app.container.library.rememberPosition(
+                                item.id,
+                                item.positionMs,
+                                item.durationMs,
+                                System.currentTimeMillis(),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -168,7 +234,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
 
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Playlists", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = name,
@@ -187,7 +253,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
             },
         ) { Text("Create") }
         if (lists.isEmpty()) {
-            Text("No playlists yet.", color = MaterialTheme.colorScheme.secondary)
+            Text("No playlists yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             lists.forEach { Text(it.name) }
         }
@@ -203,11 +269,11 @@ fun VaultScreen(modifier: Modifier = Modifier) {
     var message by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(app.container.vault.isUnlocked) }
 
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Vault", style = MaterialTheme.typography.headlineMedium)
         Text(
             if (unlocked) "Unlocked" else "Locked",
-            color = MaterialTheme.colorScheme.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = password,
@@ -245,9 +311,20 @@ fun VaultScreen(modifier: Modifier = Modifier) {
             }) { Text("Lock") }
         }
         if (message.isNotBlank()) {
-            Text(message, color = MaterialTheme.colorScheme.secondary)
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items.forEach { Text(it.name) }
+        if (items.isEmpty()) {
+            Text(
+                if (unlocked) "Vault is empty. Download with destination vault or seal from library."
+                else "Unlock to see sealed items.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            items.forEach { item ->
+                MediaListRow(title = item.name, meta = "${item.kind} · ${item.size} B")
+            }
+        }
     }
 }
 
@@ -258,7 +335,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
 
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Downloads", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = url,
@@ -272,38 +349,46 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
             label = { Text("Filename (optional)") },
             modifier = Modifier.fillMaxWidth(),
         )
+        val settings by app.container.settings.settings.collectAsState(
+            initial = com.kestriel.data.settings.AppSettings(),
+        )
+        Text(
+            "Destination: ${settings.destination}" +
+                if (settings.destination == "vault" && !app.container.vault.isUnlocked) {
+                    " (unlock vault or items will fail)"
+                } else {
+                    ""
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Button(onClick = {
             if (url.isBlank()) return@Button
             val name = filename.ifBlank {
                 url.substringAfterLast('/').substringBefore('?').ifBlank { "download.bin" }
             }
-            app.container.coordinator.enqueueAndPump(url.trim(), name, "library", "direct")
+            val dest = settings.destination.ifBlank { "library" }
+            app.container.coordinator.enqueueAndPump(url.trim(), name, dest, "direct")
             url = ""
             filename = ""
         }) { Text("Enqueue") }
         if (tasks.isEmpty()) {
-            Text("Queue empty.", color = MaterialTheme.colorScheme.secondary)
+            Text("Queue empty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             tasks.forEach { task ->
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    Text("${task.filename} · ${task.status}")
-                    Text(
-                        "${task.bytesDone}" + (task.bytesTotal?.let { " / $it" } ?: ""),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                    Row {
-                        TextButton(onClick = { app.container.coordinator.pause(task.id) }) {
-                            Text("Pause")
-                        }
-                        TextButton(onClick = { app.container.coordinator.resume(task.id) }) {
-                            Text("Resume")
-                        }
-                        TextButton(onClick = { app.container.coordinator.cancel(task.id) }) {
-                            Text("Cancel")
-                        }
-                    }
-                }
+                val total = task.bytesTotal
+                val progress = if (total != null && total > 0) {
+                    (task.bytesDone.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                } else null
+                MediaListRow(
+                    title = task.filename,
+                    meta = "${task.bytesDone}" + (total?.let { " / $it" } ?: "") + " · ${task.destination}",
+                    progress = progress,
+                    statusLabel = task.status,
+                    primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },
+                    secondaryAction = "Resume" to { app.container.coordinator.resume(task.id) },
+                    tertiaryAction = "Cancel" to { app.container.coordinator.cancel(task.id) },
+                )
             }
         }
     }

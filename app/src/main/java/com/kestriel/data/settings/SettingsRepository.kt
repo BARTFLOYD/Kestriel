@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -30,7 +32,6 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val theme = stringPreferencesKey("theme")
         val cobaltUrl = stringPreferencesKey("cobalt_url")
-        val cobaltKey = stringPreferencesKey("cobalt_key")
         val destination = stringPreferencesKey("destination")
         val sortKey = stringPreferencesKey("sort_key")
         val sortDir = stringPreferencesKey("sort_dir")
@@ -42,11 +43,35 @@ class SettingsRepository(private val context: Context) {
         val shuffle = booleanPreferencesKey("shuffle")
     }
 
+    private val secrets by lazy {
+        val master = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "kestriel_secrets",
+            master,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
+    private fun readCobaltKey(): String = secrets.getString("cobalt_key", "") ?: ""
+
+    private fun writeCobaltKey(value: String) {
+        secrets.edit().putString("cobalt_key", value).apply()
+    }
+
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        // One-time migrate plaintext key out of DataStore if present.
+        val legacyKey = p[stringPreferencesKey("cobalt_key")]
+        if (!legacyKey.isNullOrEmpty() && readCobaltKey().isEmpty()) {
+            writeCobaltKey(legacyKey)
+        }
         AppSettings(
             theme = p[Keys.theme] ?: "dark",
             cobaltUrl = p[Keys.cobaltUrl] ?: "",
-            cobaltKey = p[Keys.cobaltKey] ?: "",
+            cobaltKey = readCobaltKey().ifEmpty { legacyKey.orEmpty() },
             destination = p[Keys.destination] ?: "library",
             sortKey = p[Keys.sortKey] ?: "added",
             sortDir = p[Keys.sortDir] ?: "desc",
@@ -64,7 +89,7 @@ class SettingsRepository(private val context: Context) {
             val current = AppSettings(
                 theme = prefs[Keys.theme] ?: "dark",
                 cobaltUrl = prefs[Keys.cobaltUrl] ?: "",
-                cobaltKey = prefs[Keys.cobaltKey] ?: "",
+                cobaltKey = readCobaltKey(),
                 destination = prefs[Keys.destination] ?: "library",
                 sortKey = prefs[Keys.sortKey] ?: "added",
                 sortDir = prefs[Keys.sortDir] ?: "desc",
@@ -78,7 +103,9 @@ class SettingsRepository(private val context: Context) {
             val next = transform(current)
             prefs[Keys.theme] = next.theme
             prefs[Keys.cobaltUrl] = next.cobaltUrl
-            prefs[Keys.cobaltKey] = next.cobaltKey
+            // Key only in EncryptedSharedPreferences; strip any legacy plaintext key.
+            prefs.remove(stringPreferencesKey("cobalt_key"))
+            writeCobaltKey(next.cobaltKey)
             prefs[Keys.destination] = next.destination
             prefs[Keys.sortKey] = next.sortKey
             prefs[Keys.sortDir] = next.sortDir

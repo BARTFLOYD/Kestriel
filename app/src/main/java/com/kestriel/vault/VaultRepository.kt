@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.SecretKey
 
 class VaultRepository(
@@ -21,50 +23,77 @@ class VaultRepository(
     private var wrapIv: ByteArray? = null
     private var wrapCipher: ByteArray? = null
 
+    /** Ephemeral plaintext opens under filesDir; wiped on [lock]. */
+    private val openPlainFiles = ConcurrentHashMap.newKeySet<File>()
+
     val items: Flow<List<VaultEntity>> = vaultDao.observeAll()
 
     val isUnlocked: Boolean get() = sessionKey != null
 
     fun vaultDir(): File = File(context.filesDir, "vault").also { it.mkdirs() }
 
+    private fun openDir(): File = File(context.filesDir, "vault-open").also { it.mkdirs() }
+
     suspend fun createVault(password: CharArray) = withContext(Dispatchers.Default) {
-        val salt = VaultCrypto.newSalt()
-        val kek = VaultCrypto.deriveKek(password, salt)
-        val dataKey = VaultCrypto.newDataKey()
-        val wrapped = VaultCrypto.wrapDataKey(kek, dataKey)
-        val meta = File(vaultDir(), "vault.meta")
-        meta.writeText(
-            JSONObject()
-                .put("v", 1)
-                .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
-                .put("iv", Base64.encodeToString(wrapped.iv, Base64.NO_WRAP))
-                .put("wrapped", Base64.encodeToString(wrapped.ciphertext, Base64.NO_WRAP))
-                .toString(),
-        )
-        this@VaultRepository.salt = salt
-        wrapIv = wrapped.iv
-        wrapCipher = wrapped.ciphertext
-        sessionKey = dataKey
+        try {
+            require(password.isNotEmpty()) { "Password must not be empty" }
+            val meta = File(vaultDir(), "vault.meta")
+            require(!meta.exists()) { "Vault already exists" }
+            val salt = VaultCrypto.newSalt()
+            val iters = VaultCrypto.DEFAULT_ITERATIONS
+            val kek = VaultCrypto.deriveKek(password, salt, iters)
+            val dataKey = VaultCrypto.newDataKey()
+            val wrapped = VaultCrypto.wrapDataKey(kek, dataKey)
+            meta.writeText(
+                JSONObject()
+                    .put("v", 1)
+                    .put("iters", iters)
+                    .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .put("iv", Base64.encodeToString(wrapped.iv, Base64.NO_WRAP))
+                    .put("wrapped", Base64.encodeToString(wrapped.ciphertext, Base64.NO_WRAP))
+                    .toString(),
+            )
+            this@VaultRepository.salt = salt
+            wrapIv = wrapped.iv
+            wrapCipher = wrapped.ciphertext
+            sessionKey = dataKey
+        } finally {
+            password.fill('\u0000')
+        }
     }
 
     suspend fun unlock(password: CharArray) = withContext(Dispatchers.Default) {
-        val meta = File(vaultDir(), "vault.meta")
-        require(meta.exists()) { "Vault not created" }
-        val json = JSONObject(meta.readText())
-        val salt = Base64.decode(json.getString("salt"), Base64.NO_WRAP)
-        val iv = Base64.decode(json.getString("iv"), Base64.NO_WRAP)
-        val wrapped = Base64.decode(json.getString("wrapped"), Base64.NO_WRAP)
-        val kek = VaultCrypto.deriveKek(password, salt)
-        sessionKey = VaultCrypto.unwrapDataKey(kek, iv, wrapped)
-        this@VaultRepository.salt = salt
-        wrapIv = iv
-        wrapCipher = wrapped
+        try {
+            require(password.isNotEmpty()) { "Password must not be empty" }
+            val meta = File(vaultDir(), "vault.meta")
+            require(meta.exists()) { "Vault not created" }
+            val json = JSONObject(meta.readText())
+            val salt = Base64.decode(json.getString("salt"), Base64.NO_WRAP)
+            val iv = Base64.decode(json.getString("iv"), Base64.NO_WRAP)
+            val wrapped = Base64.decode(json.getString("wrapped"), Base64.NO_WRAP)
+            val iters = json.optInt("iters", 200_000)
+            val kek = VaultCrypto.deriveKek(password, salt, iters)
+            sessionKey = VaultCrypto.unwrapDataKey(kek, iv, wrapped)
+            this@VaultRepository.salt = salt
+            wrapIv = iv
+            wrapCipher = wrapped
+        } finally {
+            password.fill('\u0000')
+        }
     }
 
     fun lock() {
         sessionKey = null
+        for (f in openPlainFiles) {
+            wipeAndDelete(f)
+        }
+        openPlainFiles.clear()
     }
 
+    /**
+     * Seal plaintext bytes without writing them to cacheDir.
+     * Streams through [VaultCrypto.sealStream] into the vault object file.
+     */
     suspend fun sealBytes(
         name: String,
         mime: String,
@@ -74,14 +103,15 @@ class VaultRepository(
         val key = sessionKey ?: error("Vault locked")
         val id = UUID.randomUUID().toString()
         val header = JSONObject()
-            .put("v", 1)
+            .put("v", 2)
             .put("name", name)
             .put("mime", mime)
             .toString()
             .toByteArray(Charsets.UTF_8)
-        val sealed = VaultCrypto.seal(key, header, plain)
         val file = File(vaultDir(), "$id.kestrel")
-        file.writeBytes(sealed)
+        FileOutputStream(file).use { out ->
+            VaultCrypto.sealStream(key, header, plain.inputStream(), out)
+        }
         val entity = VaultEntity(
             id = id,
             name = name,
@@ -99,13 +129,18 @@ class VaultRepository(
         entity
     }
 
+    /**
+     * Decrypt into a random file under app-private filesDir/vault-open (not cacheDir).
+     * [lock] overwrites with zeros and deletes tracked opens.
+     */
     suspend fun openToTemp(id: String): File = withContext(Dispatchers.IO) {
         val key = sessionKey ?: error("Vault locked")
         val row = vaultDao.get(id) ?: error("Missing vault item")
         val bytes = File(row.sealPath).readBytes()
         val (_, media) = VaultCrypto.openSeal(key, bytes)
-        val out = File(context.cacheDir, "vault-play-$id")
+        val out = File(openDir(), "${UUID.randomUUID()}.bin")
         out.writeBytes(media)
+        openPlainFiles.add(out)
         out
     }
 
@@ -113,5 +148,27 @@ class VaultRepository(
         val row = vaultDao.get(id) ?: return@withContext
         File(row.sealPath).delete()
         vaultDao.delete(id)
+    }
+
+    private fun wipeAndDelete(file: File) {
+        try {
+            if (file.exists()) {
+                val len = file.length().coerceAtMost(64L * 1024 * 1024)
+                FileOutputStream(file).use { fos ->
+                    val zeros = ByteArray(8192)
+                    var left = len
+                    while (left > 0) {
+                        val n = minOf(zeros.size.toLong(), left).toInt()
+                        fos.write(zeros, 0, n)
+                        left -= n
+                    }
+                    fos.fd.sync()
+                }
+            }
+        } catch (_: Exception) {
+            // best-effort wipe
+        } finally {
+            file.delete()
+        }
     }
 }

@@ -89,3 +89,36 @@ fun resumePlan(bytesDone: Long, responseStatus: Int): String = when {
     responseStatus == 200 -> "restart"
     else -> "restart"
 }
+
+/** Persist form used in TaskEntity.status (lowercase enum name). */
+fun TaskStatus.stored(): String = name.lowercase()
+
+fun com.kestriel.data.db.TaskEntity.toSnapshot(): TaskSnapshot {
+    val statusEnum = try {
+        TaskStatus.valueOf(status.uppercase())
+    } catch (_: IllegalArgumentException) {
+        TaskStatus.FAILED
+    }
+    return TaskSnapshot(
+        id = id,
+        url = url,
+        filename = filename,
+        status = statusEnum,
+        bytesDone = bytesDone,
+        bytesTotal = bytesTotal,
+        error = error,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+/**
+ * Apply only the machine-owned fields (status + updatedAt).
+ * Does not touch bytesDone / bytesTotal / error — those stay with the engine path.
+ */
+fun com.kestriel.data.db.TaskEntity.withMachineStatus(snap: TaskSnapshot): com.kestriel.data.db.TaskEntity =
+    copy(
+        status = snap.status.stored(),
+        updatedAt = snap.updatedAt,
+    )
+

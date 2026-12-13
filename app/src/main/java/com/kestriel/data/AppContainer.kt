@@ -7,6 +7,7 @@ import com.kestriel.data.settings.SettingsRepository
 import com.kestriel.download.DownloadCoordinator
 import com.kestriel.download.DownloadRepository
 import com.kestriel.library.LibraryRepository
+import com.kestriel.net.UrlSafety
 import com.kestriel.vault.VaultRepository
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -18,6 +19,7 @@ interface AppContainer {
     val vault: VaultRepository
     val downloads: DownloadRepository
     val cobalt: CobaltClient
+    /** Strict media client: no auto-redirect; rejects non-public connected addresses. */
     val http: OkHttpClient
     val coordinator: DownloadCoordinator
 }
@@ -25,7 +27,27 @@ interface AppContainer {
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
 
-    override val http: OkHttpClient = OkHttpClient.Builder()
+    private val timeouts = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+
+    /**
+     * Media downloads only. Redirects are followed manually in DownloadEngine
+     * after each hop is re-checked. Network interceptor blocks non-global peers.
+     */
+    override val http: OkHttpClient = timeouts
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            val addr = chain.connection()?.route()?.socketAddress?.address
+            UrlSafety.assertConnectedAddressPublic(addr)
+            response
+        }
+        .build()
+
+    /** Cobalt API base may be LAN; no public-IP network interceptor. */
+    private val cobaltHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -52,7 +74,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val cobalt: CobaltClient by lazy {
-        CobaltClient(http)
+        CobaltClient(cobaltHttp)
     }
 
     override val coordinator: DownloadCoordinator by lazy {

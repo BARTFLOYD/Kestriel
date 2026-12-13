@@ -20,7 +20,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Orchestrates active downloads, concurrency limit, library/vault handoff.
+ * Single I/O owner for downloads.
+ * Queue decisions live in DownloadMachine; this class owns partial files,
+ * library/vault handoff, and the foreground service shell.
  */
 class DownloadCoordinator(
     private val context: Context,
@@ -48,6 +50,11 @@ class DownloadCoordinator(
         resolvedUrl: String? = null,
     ) {
         scope.launch {
+            val media = resolvedUrl?.takeIf { it.isNotBlank() } ?: url
+            when (com.kestriel.net.UrlSafety.checkMediaUrl(media)) {
+                is com.kestriel.net.UrlSafety.Check.Reject -> return@launch
+                com.kestriel.net.UrlSafety.Check.Ok -> Unit
+            }
             downloads.enqueue(url, filename, destination, source, resolvedUrl)
             pump()
         }
@@ -55,24 +62,16 @@ class DownloadCoordinator(
 
     fun pause(id: String) {
         paused.add(id)
+        scope.launch {
+            applyQueue { tasks, now -> pauseTask(tasks, id, now) }
+        }
     }
 
     fun resume(id: String) {
         paused.remove(id)
         cancelled.remove(id)
         scope.launch {
-            val task = downloads.get(id) ?: return@launch
-            if (task.status == TaskStatus.PAUSED.name.lowercase() ||
-                task.status == TaskStatus.WAITING.name.lowercase()
-            ) {
-                downloads.upsert(
-                    task.copy(
-                        status = TaskStatus.WAITING.name.lowercase(),
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
-            }
-            pump()
+            applyQueue { tasks, now -> resumeTask(tasks, id, now) }
         }
     }
 
@@ -81,38 +80,47 @@ class DownloadCoordinator(
         paused.remove(id)
         jobs[id]?.cancel()
         scope.launch {
-            val task = downloads.get(id) ?: return@launch
-            downloads.upsert(
-                task.copy(
-                    status = TaskStatus.CANCELLED.name.lowercase(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
+            applyQueue { tasks, now -> cancelTask(tasks, id, now) }
         }
     }
 
     fun pump() {
         scope.launch {
-            gate.withLock {
-                val active = downloads.observe().first()
-                    .filter {
-                        it.status == TaskStatus.DOWNLOADING.name.lowercase() ||
-                            it.status == TaskStatus.PROCESSING.name.lowercase()
-                    }
-                if (active.size >= ACTIVE_LIMIT) return@withLock
+            applyQueue { tasks, now -> promote(tasks, now) }
+        }
+    }
 
-                val waiting = downloads.observe().first()
-                    .filter { it.status == TaskStatus.WAITING.name.lowercase() }
-                    .sortedBy { it.createdAt }
-
-                val slots = ACTIVE_LIMIT - active.size
-                waiting.take(slots).forEach { task ->
-                    if (jobs.containsKey(task.id)) return@forEach
-                    startServiceIfNeeded()
-                    val job = scope.launch { execute(task) }
-                    jobs[task.id] = job
-                    job.invokeOnCompletion { jobs.remove(task.id) }
+    /**
+     * Single gate for all queue transitions. Persists only status changes
+     * from the pure machine, then starts jobs for newly PROCESSING rows.
+     */
+    private suspend fun applyQueue(
+        transform: (List<TaskSnapshot>, Long) -> List<TaskSnapshot>,
+    ) {
+        gate.withLock {
+            val before = downloads.observe().first()
+            val now = System.currentTimeMillis()
+            val after = transform(before.map { it.toSnapshot() }, now)
+            val beforeStatus = before.associate { it.id to it.toSnapshot().status }
+            for (snap in after) {
+                if (beforeStatus[snap.id] == snap.status) continue
+                val fresh = downloads.get(snap.id) ?: continue
+                downloads.upsert(fresh.withMachineStatus(snap))
+            }
+            val starting = after.filter { snap ->
+                snap.status == TaskStatus.PROCESSING &&
+                    beforeStatus[snap.id] != TaskStatus.PROCESSING &&
+                    !jobs.containsKey(snap.id)
+            }
+            if (starting.isEmpty()) return@withLock
+            startServiceIfNeeded()
+            for (snap in starting) {
+                val job = scope.launch {
+                    val entity = downloads.get(snap.id) ?: return@launch
+                    execute(entity)
                 }
+                jobs[snap.id] = job
+                job.invokeOnCompletion { jobs.remove(snap.id) }
             }
         }
     }
@@ -124,13 +132,7 @@ class DownloadCoordinator(
             downloads.upsert(updated)
         }
 
-        downloads.upsert(
-            task.copy(
-                status = TaskStatus.PROCESSING.name.lowercase(),
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
-
+        // promote already persisted PROCESSING; load fresh row and run.
         when (
             val result = engine.run(
                 task = task,
@@ -151,7 +153,7 @@ class DownloadCoordinator(
             is DownloadEngine.Result.Cancelled -> {
                 downloads.upsert(
                     task.copy(
-                        status = TaskStatus.CANCELLED.name.lowercase(),
+                        status = TaskStatus.CANCELLED.stored(),
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )
@@ -159,7 +161,7 @@ class DownloadCoordinator(
             is DownloadEngine.Result.Failed -> {
                 downloads.upsert(
                     task.copy(
-                        status = TaskStatus.FAILED.name.lowercase(),
+                        status = TaskStatus.FAILED.stored(),
                         error = result.message,
                         updatedAt = System.currentTimeMillis(),
                     ),
@@ -175,7 +177,7 @@ class DownloadCoordinator(
                 if (!vault.isUnlocked) {
                     downloads.upsert(
                         task.copy(
-                            status = TaskStatus.FAILED.name.lowercase(),
+                            status = TaskStatus.FAILED.stored(),
                             error = "Vault locked — unlock then re-enqueue",
                             updatedAt = System.currentTimeMillis(),
                         ),
@@ -193,7 +195,8 @@ class DownloadCoordinator(
             }
             else -> {
                 val mediaDir = File(context.filesDir, "library").also { it.mkdirs() }
-                val dest = File(mediaDir, task.filename.ifBlank { "${task.id}.bin" })
+                val safeName = safeFileName(task.filename)
+                val dest = File(mediaDir, safeName.ifBlank { "${task.id}.bin" })
                 if (dest.exists()) dest.delete()
                 file.copyTo(dest, overwrite = true)
                 file.delete()
@@ -217,6 +220,17 @@ class DownloadCoordinator(
         }
     }
 
+    private fun safeFileName(name: String): String {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = base.map { c ->
+            if (c.isLetterOrDigit() || c in "._ -") c else '_'
+        }.joinToString("")
+        return when {
+            cleaned.isBlank() || cleaned == "." || cleaned == ".." -> ""
+            else -> cleaned
+        }
+    }
+
     private fun guessMime(name: String): String = when {
         name.endsWith(".mp4", true) || name.endsWith(".m4v", true) -> "video/mp4"
         name.endsWith(".webm", true) -> "video/webm"
@@ -230,6 +244,8 @@ class DownloadCoordinator(
 
     private fun guessKind(name: String): String {
         val mime = guessMime(name)
-        return if (mime.startsWith("audio/")) "audio" else if (mime.startsWith("video/")) "video" else "other"
+        return if (mime.startsWith("audio/")) "audio"
+        else if (mime.startsWith("video/")) "video"
+        else "other"
     }
 }

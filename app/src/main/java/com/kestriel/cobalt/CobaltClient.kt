@@ -1,17 +1,13 @@
 package com.kestriel.cobalt
 
+import com.kestriel.net.UnsafeUrlException
+import com.kestriel.net.UrlSafety
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-
-data class CobaltPickerItem(
-    val type: String,
-    val url: String,
-    val thumb: String? = null,
-)
 
 sealed class CobaltResult {
     data class Tunnel(val url: String, val filename: String?) : CobaltResult()
@@ -20,28 +16,38 @@ sealed class CobaltResult {
     data class Error(val message: String) : CobaltResult()
 }
 
-class CobaltClient(private val http: OkHttpClient) {
+data class CobaltPickerItem(
+    val type: String,
+    val url: String,
+    val thumb: String?,
+)
+
+/**
+ * Cobalt API client. Base URL may be LAN (validated with [UrlSafety.checkCobaltBaseUrl]).
+ * Returned media URLs are checked as public media URLs before leaving this client.
+ */
+class CobaltClient(
+    private val http: OkHttpClient,
+) {
     fun request(
         baseUrl: String,
         apiKey: String?,
-        mediaUrl: String,
-        videoQuality: String = "1080",
-        audioFormat: String = "mp3",
-        downloadMode: String = "auto",
+        pageUrl: String,
     ): CobaltResult {
-        val root = baseUrl.trim().trimEnd('/')
-        if (root.isEmpty()) return CobaltResult.Error("Set Cobalt instance URL in Settings")
+        try {
+            UrlSafety.requireCobaltBaseUrl(baseUrl)
+        } catch (e: UnsafeUrlException) {
+            return CobaltResult.Error(e.message ?: "Unsafe Cobalt base URL")
+        }
 
+        val endpoint = baseUrl.trim().trimEnd('/') + "/"
         val payload = JSONObject()
-            .put("url", mediaUrl)
-            .put("videoQuality", videoQuality)
-            .put("audioFormat", audioFormat)
-            .put("downloadMode", downloadMode)
+            .put("url", pageUrl)
             .toString()
 
         val builder = Request.Builder()
-            .url("$root/")
-            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .url(endpoint)
+            .post(payload.toRequestBody("application/json".toMediaType()))
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
 
@@ -49,13 +55,43 @@ class CobaltClient(private val http: OkHttpClient) {
             builder.header("Authorization", "Api-Key $apiKey")
         }
 
-        http.newCall(builder.build()).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                return CobaltResult.Error("Cobalt HTTP ${response.code}")
+        return try {
+            http.newCall(builder.build()).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return CobaltResult.Error("Cobalt HTTP ${response.code}")
+                }
+                gateMediaUrls(parseCobalt(body))
             }
-            return parseCobalt(body)
+        } catch (e: Exception) {
+            CobaltResult.Error(e.message ?: "Cobalt request failed")
         }
+    }
+
+    /** Reject Cobalt media targets that fail the public media SSRF check. */
+    private fun gateMediaUrls(result: CobaltResult): CobaltResult = when (result) {
+        is CobaltResult.Tunnel -> {
+            when (val c = UrlSafety.checkMediaUrl(result.url)) {
+                is UrlSafety.Check.Reject -> CobaltResult.Error("Cobalt URL blocked: ${c.reason}")
+                UrlSafety.Check.Ok -> result
+            }
+        }
+        is CobaltResult.Redirect -> {
+            when (val c = UrlSafety.checkMediaUrl(result.url)) {
+                is UrlSafety.Check.Reject -> CobaltResult.Error("Cobalt URL blocked: ${c.reason}")
+                UrlSafety.Check.Ok -> result
+            }
+        }
+        is CobaltResult.Picker -> {
+            val safe = result.items.filter {
+                UrlSafety.checkMediaUrl(it.url) is UrlSafety.Check.Ok
+            }
+            when {
+                safe.isEmpty() -> CobaltResult.Error("Cobalt picker had no public https URLs")
+                else -> CobaltResult.Picker(safe)
+            }
+        }
+        is CobaltResult.Error -> result
     }
 
     companion object {

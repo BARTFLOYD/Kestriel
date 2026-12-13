@@ -35,7 +35,7 @@ class DownloadRepository(private val taskDao: TaskDao) {
             id = UUID.randomUUID().toString(),
             url = normalized,
             filename = filename.ifBlank { "download.bin" },
-            status = TaskStatus.WAITING.name.lowercase(),
+            status = TaskStatus.WAITING.stored(),
             destination = destination,
             source = source,
             bytesDone = 0,

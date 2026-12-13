@@ -4,7 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -12,69 +16,135 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import com.kestriel.KestrielApp
 import com.kestriel.player.PlayerController
 import com.kestriel.ui.screens.BrowserScreen
-import com.kestriel.ui.screens.SettingsScreen
 import com.kestriel.ui.screens.DownloadsScreen
 import com.kestriel.ui.screens.LibraryScreen
 import com.kestriel.ui.screens.PlaylistsScreen
+import com.kestriel.ui.screens.SettingsScreen
 import com.kestriel.ui.screens.VaultScreen
 import com.kestriel.ui.theme.KestrielTheme
+import com.kestriel.ui.theme.spacing
 
+/**
+ * Primary nav: Library, Browser, Downloads, Vault (4).
+ * Playlists + Settings live under More sheet — avoids a crowded 6-tab bar.
+ */
 class MainActivity : ComponentActivity() {
     private var playerController: PlayerController? = null
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val controller = PlayerController(this)
         playerController = controller
         setContent {
-            KestrielTheme {
+            val app = LocalContext.current.applicationContext as KestrielApp
+            val settings by app.container.settings.settings.collectAsState(
+                initial = com.kestriel.data.settings.AppSettings(),
+            )
+            KestrielTheme(themeMode = settings.theme) {
+                // 0 Library, 1 Browser, 2 Downloads, 3 Vault, 4 Playlists, 5 Settings
                 var index by rememberSaveable { mutableIntStateOf(0) }
-                val tabs = listOf(
-                    Tab("Library", Icons.Default.LibraryMusic),
-                    Tab("Playlists", Icons.Default.Folder),
-                    Tab("Vault", Icons.Default.Lock),
-                    Tab("Browser", Icons.Default.Language),
-                    Tab("Downloads", Icons.Default.Download),
-                    Tab("Settings", Icons.Default.Settings),
+                var moreOpen by remember { mutableStateOf(false) }
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                val space = MaterialTheme.spacing
+
+                val primary = listOf(
+                    NavTab(0, "Library", Icons.Default.LibraryMusic),
+                    NavTab(1, "Browser", Icons.Default.Language),
+                    NavTab(2, "Downloads", Icons.Default.Download),
+                    NavTab(3, "Vault", Icons.Default.Lock),
                 )
+                val moreSelected = index == 4 || index == 5
+
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     bottomBar = {
                         NavigationBar {
-                            tabs.forEachIndexed { i, tab ->
+                            primary.forEach { tab ->
                                 NavigationBarItem(
-                                    selected = index == i,
-                                    onClick = { index = i },
+                                    selected = index == tab.route,
+                                    onClick = { index = tab.route },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
                                     label = { Text(tab.label) },
                                 )
                             }
+                            NavigationBarItem(
+                                selected = moreSelected,
+                                onClick = { moreOpen = true },
+                                icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
+                                label = { Text("More") },
+                            )
                         }
                     },
                 ) { padding ->
                     val mod = Modifier.padding(padding).fillMaxSize()
                     when (index) {
                         0 -> LibraryScreen(mod, controller)
-                        1 -> PlaylistsScreen(mod)
-                        2 -> VaultScreen(mod)
-                        3 -> BrowserScreen(mod)
-                        4 -> DownloadsScreen(mod)
+                        1 -> BrowserScreen(mod)
+                        2 -> DownloadsScreen(mod)
+                        3 -> VaultScreen(mod)
+                        4 -> PlaylistsScreen(mod)
                         else -> SettingsScreen(mod)
+                    }
+                }
+
+                if (moreOpen) {
+                    ModalBottomSheet(
+                        onDismissRequest = { moreOpen = false },
+                        sheetState = sheetState,
+                    ) {
+                        Column(Modifier.padding(space.screen)) {
+                            Text(
+                                "More",
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(bottom = space.sm),
+                            )
+                            MoreRow(
+                                icon = Icons.Default.Folder,
+                                label = "Playlists",
+                                selected = index == 4,
+                                onClick = {
+                                    index = 4
+                                    moreOpen = false
+                                },
+                            )
+                            MoreRow(
+                                icon = Icons.Default.Settings,
+                                label = "Settings",
+                                selected = index == 5,
+                                onClick = {
+                                    index = 5
+                                    moreOpen = false
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -87,5 +157,36 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private data class Tab(val label: String, val icon: ImageVector)
+    private data class NavTab(val route: Int, val label: String, val icon: ImageVector)
+}
+
+@Composable
+private fun MoreRow(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val space = MaterialTheme.spacing
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = space.sm),
+        )
+    }
 }

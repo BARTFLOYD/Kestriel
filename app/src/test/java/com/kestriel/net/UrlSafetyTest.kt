@@ -34,6 +34,7 @@ class UrlSafetyTest {
 
     @Test
     fun mediaAcceptsPublicHttpsWithoutDns() {
+        // resolveDns=false only checks scheme/userinfo/literal IP
         val c = UrlSafety.checkMediaUrl("https://example.com/video.mp4", resolveDns = false)
         assertTrue(c is UrlSafety.Check.Ok)
     }
