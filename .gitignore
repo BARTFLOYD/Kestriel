@@ -14,3 +14,16 @@
 *.jks
 *.keystore
 kotlin-js-store/
+
+# Secrets / local env (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+secrets/
+credentials/
+google-services.json
+**/auth_token*
+**/service-account*.json
