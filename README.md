@@ -1,146 +1,218 @@
+<div align="center">
+
 ```
-    ╔═══════════════════════════════════════════════════════════╗
-    ║                                                           ║
-    ║     ██╗  ██╗███████╗███████╗████████╗██████╗ ██╗███████╗  ║
-    ║     ██║ ██╔╝██╔════╝██╔════╝╚══██╔══╝██╔══██╗██║██╔════╝  ║
-    ║     █████╔╝ █████╗  ███████╗   ██║   ██████╔╝██║█████╗    ║
-    ║     ██╔═██╗ ██╔══╝  ╚════██║   ██║   ██╔══██╗██║██╔══╝    ║
-    ║     ██║  ██╗███████╗███████║   ██║   ██║  ██║██║███████╗  ║
-    ║     ╚═╝  ╚═╝╚══════╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝╚══════╝  ║
-    ║                                                           ║
-    ║         media · download · vault · one device             ║
-    ╚═══════════════════════════════════════════════════════════╝
+     ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+     █                                            █
+     █   ██╗  ██╗███████╗███████╗████████╗        █
+     █   ██║ ██╔╝██╔════╝██╔════╝╚══██╔══╝        █
+     █   █████╔╝ █████╗  ███████╗   ██║           █
+     █   ██╔═██╗ ██╔══╝  ╚════██║   ██║           █
+     █   ██║  ██╗███████╗███████║   ██║           █
+     █   ╚═╝  ╚═╝╚══════╝╚══════╝   ╚═╝           █
+     █                                            █
+     █      ██████╗ ██╗███████╗██╗                █
+     █      ██╔══██╗██║██╔════╝██║                █
+     █      ██████╔╝██║█████╗  ██║                █
+     █      ██╔══██╗██║██╔══╝  ██║                █
+     █      ██║  ██║██║███████╗███████╗           █
+     █      ╚═╝  ╚═╝╚═╝╚══════╝╚══════╝           █
+     █                                            █
+     █         one seat  ·  one phone             █
+     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ```
 
-# Kestriel
+### ✦ &nbsp; your library &nbsp;·&nbsp; your queue &nbsp;·&nbsp; your vault &nbsp; ✦
 
-**Your library. Your queue. Your vault.**  
-A single-user, premium **Android** media player and downloader — native, offline-first, and deliberate about security.
+**Native Android** media player & downloader — offline-first, single-user, security-minded.
 
-> Not a PWA. Not a cloud locker. Not “AI-powered.”  
-> Just a sharp Compose app that plays, fetches, and locks media on *your* phone.
+` v1.0.0 ` &nbsp;·&nbsp; ` Kotlin ` &nbsp;·&nbsp; ` Compose ` &nbsp;·&nbsp; ` Media3 ` &nbsp;·&nbsp; ` AES-GCM `
 
 ---
 
-## Why it exists
+> *Not a PWA. Not a cloud locker. Not “AI-powered.”*  
+> *A sharp app that plays, fetches, and locks media on **your** phone.*
+
+</div>
+
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │                     W H Y   I T   E X I S T S              │
+═╧══════════════════════════════════════════════════════════╧═
+```
 
 Most “all-in-one” media apps are either bloated scrapers or thin skins over someone else’s CDN.  
-Kestriel is built for **one person** who wants:
+Kestriel is built for **one person** who wants control without the circus.
 
-| You want…                         | Kestriel does…                                      |
-|-----------------------------------|-----------------------------------------------------|
-| Play audio & video seriously      | Media3 / ExoPlayer + background MediaSession        |
-| Pull files without drama          | Queue, pause/resume, HTTP Range, concurrency limit  |
-| Optional self-hosted fetch        | Cobalt instance URL + encrypted API key             |
-| A real private shelf              | Password vault, **KST2** AES-GCM seals              |
-| Browse without leaving the app    | In-app https WebView tabs                           |
-
-```
-   ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐
-   │ LIBRARY  │   │ DOWNLOAD │   │  VAULT   │   │ BROWSER  │
-   │  play ·  │──▶│  queue ·  │──▶│  seal ·  │   │  tabs ·  │
-   │  scan    │   │  resume  │   │  lock    │   │  https   │
-   └──────────┘   └──────────┘   └──────────┘   └──────────┘
-         │               │              │
-         └───────────────┴──────────────┘
-                    one device
-                    one user
-```
-
----
-
-## What’s in v1.0.0
+| You want… | Kestriel does… |
+|:----------|:---------------|
+| 🎬 Play audio & video seriously | Media3 / ExoPlayer + background MediaSession |
+| 📥 Pull files without drama | Queue · pause/resume · HTTP Range · concurrency 2 |
+| 🔗 Optional self-hosted fetch | Cobalt instance URL + encrypted API key |
+| 🔐 A real private shelf | Password vault · **KST2** AES-GCM seals |
+| 🌐 Browse without leaving | In-app https WebView tabs |
 
 ```
-  ◆  Library     import a file or scan a folder (SAF)
-  ◆  Player      seek · speed · volume · mute · repeat · shuffle · resume
-  ◆  Downloads   pause / resume / cancel · library or vault destination
-  ◆  Cobalt      self-hosted base (LAN ok) · confirm URL before enqueue
-  ◆  Vault       KST2 seals · PBKDF2 600k · wipe-on-lock opens
-  ◆  Browser     https navigations · direct or Cobalt download
-  ◆  Craft UI    Fraunces + Source Sans 3 · dark / light / system
+          ╭──────────╮     ╭──────────╮     ╭──────────╮
+          │ LIBRARY  │────▶│ DOWNLOAD │────▶│  VAULT   │
+          │ play/scan│     │queue/rsm │     │ seal/lock│
+          ╰────┬─────╯     ╰────┬─────╯     ╰────┬─────╯
+               │                │                │
+               │         ╭──────┴──────╮         │
+               └────────▶│   BROWSER   │◀────────┘
+                         │  tabs/https │
+                         ╰─────────────╯
+                              │
+                         one device
+                         one user
+                              ◆
 ```
 
-Deferred (honest list): PiP, track pickers, MediaStore scan, playlist reorder, vault streaming FD — see [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
-
----
-
-## Security, not slogans
-
 ```
-  ┌─ downloads ─────────────────────────────────────────────┐
-  │  https only · public DNS · redirect re-check · no LAN    │
-  │  media sink (Cobalt base may still be your LAN box)      │
-  └──────────────────────────────────────────────────────────┘
-  ┌─ vault ─────────────────────────────────────────────────┐
-  │  KST2 file-nonce + AAD-bound frames + trailer count      │
-  │  no durable plaintext in cacheDir · opens wiped on lock  │
-  └──────────────────────────────────────────────────────────┘
-  ┌─ secrets ───────────────────────────────────────────────┐
-  │  Cobalt API key → EncryptedSharedPreferences             │
-  └──────────────────────────────────────────────────────────┘
+═╤══════════════════════════════════════════════════════════╤═
+ │                   W H A T ' S   I N   v 1                │
+═╧══════════════════════════════════════════════════════════╧═
 ```
 
----
+```
+  ┌─────────────────────────────────────────────────────────┐
+  │  ◆  LIBRARY     import a file · scan a folder (SAF)     │
+  │  ◆  PLAYER      seek · speed · vol · mute · repeat      │
+  │                 shuffle · resume position               │
+  │  ◆  DOWNLOADS   pause / resume / cancel                 │
+  │                 → library  or  → vault                  │
+  │  ◆  COBALT      self-hosted base (LAN ok)               │
+  │                 confirm URL before enqueue              │
+  │  ◆  VAULT       KST2 seals · PBKDF2 600k                │
+  │                 wipe-on-lock opens                      │
+  │  ◆  BROWSER     https navigations · direct / Cobalt     │
+  │  ◆  CRAFT UI    Fraunces + Source Sans 3                │
+  │                 dark / light / system                   │
+  └─────────────────────────────────────────────────────────┘
+```
 
-## Stack
+<details>
+<summary><b>◐ deferred (post-v1) — click to expand</b></summary>
 
-| Layer        | Choice                                      |
-|--------------|---------------------------------------------|
-| Language UI  | Kotlin · Jetpack Compose · Material 3       |
-| Playback     | Media3 ExoPlayer · MediaSession             |
-| Data         | Room · DataStore                            |
-| Network      | OkHttp (download + Cobalt)                  |
-| Crypto       | AES-GCM vault · AndroidX Security Crypto    |
-| Work         | Foreground service · partials + user resume |
+<br/>
 
-Rust/JNI vault path is **post-v1**.
+PiP · subtitle/audio track pickers · aspect ratio · MediaStore scan ·  
+playlist reorder · vault streaming FD · WorkManager re-drive · richer Cobalt picker  
 
----
+Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 
-## Build
+</details>
 
-**Need:** Android SDK · JDK 17
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │              S E C U R I T Y   ·   N O T   S L O G A N S   │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+```
+  ╔════════════════ DOWNLOADS ════════════════╗
+  ║  ✓  https only                            ║
+  ║  ✓  public DNS resolve                    ║
+  ║  ✓  redirect re-check each hop            ║
+  ║  ✓  non-public peers rejected             ║
+  ║  ·  Cobalt *base* may still be your LAN   ║
+  ╚═══════════════════════════════════════════╝
+
+  ╔══════════════════ VAULT ══════════════════╗
+  ║  ✓  KST2 file-nonce                       ║
+  ║  ✓  AAD-bound frames + trailer count      ║
+  ║  ✓  no durable plaintext in cacheDir      ║
+  ║  ✓  opens wiped on lock                   ║
+  ╚═══════════════════════════════════════════╝
+
+  ╔═════════════════ SECRETS ═════════════════╗
+  ║  ✓  Cobalt key → EncryptedSharedPrefs     ║
+  ╚═══════════════════════════════════════════╝
+```
+
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │                         S T A C K                          │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+| Layer | Choice |
+|:------|:-------|
+| **Language / UI** | Kotlin · Jetpack Compose · Material 3 |
+| **Playback** | Media3 ExoPlayer · MediaSession |
+| **Data** | Room · DataStore |
+| **Network** | OkHttp (download + Cobalt) |
+| **Crypto** | AES-GCM vault · AndroidX Security Crypto |
+| **Work** | Foreground service · partials + user resume |
+
+```
+  post-v1 ──▶  Rust / JNI vault path
+```
+
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │                         B U I L D                          │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+**Need:** Android SDK · JDK **17**
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-CI ships debug APKs from [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml).
+CI → [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
 
-**Release**
-
-```text
-  1.  keystore secrets → KEYSTORE_PATH / PASSWORD / ALIAS
-  2.  ./gradlew :app:assembleRelease
-  3.  tag  v1.0.0
+```
+  RELEASE PATH
+  ────────────
+  ①  keystore secrets   KEYSTORE_PATH · PASSWORD · ALIAS
+  ②  ./gradlew :app:assembleRelease
+  ③  git tag  v1.0.0
 ```
 
----
-
-## Docs & shape of the code
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │                    D O C S  &  S H A P E                   │
+═╧══════════════════════════════════════════════════════════╧═
+```
 
 | Doc | Role |
-|-----|------|
+|:----|:-----|
 | [docs/SPEC.md](docs/SPEC.md) | Product source of truth |
 | [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) | Shipped · deferred · security notes |
 
 ```
-  AppContainer          ← one composition root
-  DownloadMachine       ← pure queue logic
-  DownloadCoordinator   ← single I/O gate
-  VaultCrypto           ← frames / KST2
-  VaultRepository       ← session · files · Room
+                    ┌─────────────────────┐
+                    │   AppContainer      │  composition root
+                    └──────────┬──────────┘
+           ┌───────────────────┼───────────────────┐
+           ▼                   ▼                   ▼
+   ┌───────────────┐  ┌────────────────┐  ┌───────────────┐
+   │ DownloadMachine│  │  Coordinator  │  │  VaultCrypto  │
+   │  (pure logic) │  │  (I/O gate)    │  │  (KST2 frames)│
+   └───────────────┘  └────────────────┘  └───────┬───────┘
+                                                   ▼
+                                          ┌───────────────┐
+                                          │ VaultRepository│
+                                          │ session·files │
+                                          └───────────────┘
 ```
 
 Screens stay thin. Pure logic is unit-tested on the JVM.
 
 ---
 
-## License
-
-All rights reserved by the author unless a license file says otherwise.
+<div align="center">
 
 ```
-            ·  built for one  ·  ships as native  ·
+  ·  ·  ·  built for one  ·  ships as native  ·  ·  ·
 ```
+
+**Kestriel** — all rights reserved by the author  
+unless a license file says otherwise.
+
+```
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+</div>
