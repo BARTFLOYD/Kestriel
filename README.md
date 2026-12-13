@@ -25,7 +25,7 @@
 
 **Native Android** media player & downloader — offline-first, single-user, security-minded.
 
-` v1.0.0 ` &nbsp;·&nbsp; ` Kotlin ` &nbsp;·&nbsp; ` Compose ` &nbsp;·&nbsp; ` Media3 ` &nbsp;·&nbsp; ` AES-GCM `
+` v1.0.0 ` &nbsp;·&nbsp; ` GPL-3.0 ` &nbsp;·&nbsp; ` Kotlin ` &nbsp;·&nbsp; ` Compose ` &nbsp;·&nbsp; ` Media3 ` &nbsp;·&nbsp; ` AES-GCM `
 
 ---
 
@@ -200,16 +200,48 @@ CI → [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
 
 Screens stay thin. Pure logic is unit-tested on the JVM.
 
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │              L I C E N S E  ·  P O S T U R E               │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+Kestriel is a **personal, single-user** project that is also **open source**.
+
+| | |
+|:--|:--|
+| **Primary user** | The author |
+| **License** | [GPL-3.0](LICENSE) |
+| **Support** | None guaranteed — issues may be ignored |
+| **Contributions** | Not expected; PRs are optional and may not be reviewed |
+
+You may run, study, change, and share the software under the terms of the GNU General Public License v3.  
+This does not mean the author owes anyone features, reviews, or support.
+
+```
+═╤══════════════════════════════════════════════════════════╤═
+ │                         L E G A L                          │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+Copyright (C) 2026 the Kestriel authors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+See the [LICENSE](LICENSE) file for the full text.
+
 ---
 
 <div align="center">
 
 ```
-  ·  ·  ·  built for one  ·  ships as native  ·  ·  ·
+  ·  ·  ·  built for one  ·  open source  ·  ships as native  ·  ·  ·
 ```
 
-**Kestriel** — all rights reserved by the author  
-unless a license file says otherwise.
+**Kestriel** · GPL-3.0 · one seat · one phone
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
