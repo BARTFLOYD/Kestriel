@@ -5,5 +5,6 @@
     <color name="ember">#FFC4893A</color>
     <color name="line">#FF2A2C30</color>
     <color name="surface">#FF16181C</color>
-    <color name="muted">#FF8AA0B8</color>
+    <!-- Lifted for secondary text contrast on Ink (~4.5:1 target) -->
+    <color name="muted">#FF9AADBF</color>
 </resources>
