@@ -17,7 +17,7 @@
 - Playlists: create, **delete**, **add/remove entries**, **reorder** up/down
 - In-app browser (https-only navigations)
 - Settings: theme, destination (library/vault), Cobalt, playback defaults
-- UI craft: Fraunces + Source Sans 3, spacing tokens, 4+More nav
+- UI craft: Fraunces + **Source Sans 3** (Regular/Medium/Semibold real TTFs), spacing tokens, 4+More nav
 - License: **GPL-3.0** (personal single-user project, open source)
 
 ## Still thin / next
@@ -26,7 +26,6 @@
 - Richer playlist UX (drag-and-drop, multi-select)
 - Full browser bookmarks / history
 - Raising PBKDF2 on existing vaults created before iters field (new vaults use 600k)
-- Source Sans 3 weight 400 font file (regular may still share medium metrics if asset was duplicated)
 
 ## Security notes
 
