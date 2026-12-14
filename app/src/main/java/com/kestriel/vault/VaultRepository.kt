@@ -133,6 +133,15 @@ class VaultRepository(
      * Decrypt into a random file under app-private filesDir/vault-open (not cacheDir).
      * [lock] overwrites with zeros and deletes tracked opens.
      */
+    /**
+     * Decrypt to a private open file and return a read-only [ParcelFileDescriptor].
+     * Caller should not assume the path is durable past [lock].
+     */
+    suspend fun openReadableFd(id: String): android.os.ParcelFileDescriptor = withContext(Dispatchers.IO) {
+        val file = openToTemp(id)
+        android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
     suspend fun openToTemp(id: String): File = withContext(Dispatchers.IO) {
         val key = sessionKey ?: error("Vault locked")
         val row = vaultDao.get(id) ?: error("Missing vault item")

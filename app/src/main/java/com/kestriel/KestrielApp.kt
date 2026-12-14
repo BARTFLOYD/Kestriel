@@ -15,6 +15,7 @@ class KestrielApp : Application() {
         super.onCreate()
         container = DefaultAppContainer(this)
         createChannels()
+        com.kestriel.download.DownloadResumeWorker.schedule(this)
     }
 
     private fun createChannels() {

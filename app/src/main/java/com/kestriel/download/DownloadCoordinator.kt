@@ -42,6 +42,16 @@ class DownloadCoordinator(
         context.startForegroundService(intent)
     }
 
+    /** Entry for WorkManager after process death — resume non-terminal tasks. */
+    suspend fun pumpFromWorker() {
+        startServiceIfNeeded()
+        pump()
+    }
+
+    fun scheduleResumeWork() {
+        DownloadResumeWorker.schedule(context)
+    }
+
     fun enqueueAndPump(
         url: String,
         filename: String,
@@ -56,6 +66,7 @@ class DownloadCoordinator(
                 com.kestriel.net.UrlSafety.Check.Ok -> Unit
             }
             downloads.enqueue(url, filename, destination, source, resolvedUrl)
+            scheduleResumeWork()
             pump()
         }
     }

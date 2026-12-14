@@ -3,6 +3,7 @@ package com.kestriel.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.kestriel.KestrielApp
 import com.kestriel.data.db.MediaEntity
+import com.kestriel.library.MediaScanner
 import com.kestriel.player.PlayerController
 import com.kestriel.ui.components.MediaListRow
 import com.kestriel.ui.components.PlayerChrome
@@ -109,84 +111,64 @@ fun LibraryScreen(
                 scanning = true
                 scanMessage = "Scanning folder…"
                 try {
-                withContext(Dispatchers.IO) {
-                    try {
-                        context.contentResolver.takePersistableUriPermission(
-                            treeUri,
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                        )
-                    } catch (_: SecurityException) {
-                    }
-                    val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
-                        treeUri,
-                        android.provider.DocumentsContract.getTreeDocumentId(treeUri),
-                    )
-                    context.contentResolver.query(
-                        children,
-                        arrayOf(
-                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-                            android.provider.DocumentsContract.Document.COLUMN_SIZE,
-                        ),
-                        null,
-                        null,
-                        null,
-                    )?.use { cursor ->
-                        val idIdx = cursor.getColumnIndex(
-                            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        )
-                        val nameIdx = cursor.getColumnIndex(
-                            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        )
-                        val mimeIdx = cursor.getColumnIndex(
-                            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        )
-                        val sizeIdx = cursor.getColumnIndex(
-                            android.provider.DocumentsContract.Document.COLUMN_SIZE,
-                        )
-                        while (cursor.moveToNext()) {
-                            val mime = cursor.getString(mimeIdx) ?: continue
-                            if (!mime.startsWith("audio/") && !mime.startsWith("video/")) continue
-                            val docId = cursor.getString(idIdx) ?: continue
-                            val name = cursor.getString(nameIdx) ?: "media"
-                            val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                            val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                    val count = withContext(Dispatchers.IO) {
+                        try {
+                            context.contentResolver.takePersistableUriPermission(
                                 treeUri,
-                                docId,
+                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
                             )
-                            val kind = if (mime.startsWith("audio")) "audio" else "video"
-                            app.container.library.upsertMedia(
-                                MediaEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    name = name,
-                                    kind = kind,
-                                    mime = mime,
-                                    size = size,
-                                    durationMs = 0,
-                                    uri = docUri.toString(),
-                                    addedAt = System.currentTimeMillis(),
-                                    lastPlayedAt = 0,
-                                    positionMs = 0,
-                                    favorite = false,
-                                    source = "saf-scan",
-                                ),
-                            )
+                        } catch (_: SecurityException) {
                         }
+                        val found = MediaScanner.scanSafTree(context, treeUri)
+                        if (found.isNotEmpty()) {
+                            app.container.library.upsertMediaAll(found)
+                        }
+                        found.size
                     }
-                }
+                    scanMessage = if (count == 0) {
+                        "No media in folder tree"
+                    } else {
+                        "Imported $count from folder tree"
+                    }
+                } catch (t: Throwable) {
+                    scanMessage = t.message ?: "Scan failed"
                 } finally {
                     scanning = false
-                    scanMessage = ""
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
             Button(onClick = { picker.launch(arrayOf("audio/*", "video/*", "*/*")) }) {
                 Text("Import file")
             }
-            Button(onClick = { treePicker.launch(null) }) {
+            Button(onClick = { treePicker.launch(null) }, enabled = !scanning) {
                 Text("Scan folder")
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        scanning = true
+                        scanMessage = "Scanning MediaStore…"
+                        try {
+                            val found = MediaScanner.scanMediaStore(context)
+                            if (found.isNotEmpty()) {
+                                app.container.library.upsertMediaAll(found)
+                            }
+                            scanMessage = if (found.isEmpty()) {
+                                "No MediaStore media"
+                            } else {
+                                "Imported ${found.size} from MediaStore"
+                            }
+                        } catch (t: Throwable) {
+                            scanMessage = t.message ?: "MediaStore scan failed"
+                        } finally {
+                            scanning = false
+                        }
+                    }
+                },
+                enabled = !scanning,
+            ) {
+                Text("MediaStore")
             }
         }
         Text(
@@ -204,7 +186,14 @@ fun LibraryScreen(
                 Text(scanMessage.ifBlank { "Scanning…" }, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        PlayerChrome(playerController)
+        PlayerChrome(
+            controller = playerController,
+            onPip = {
+                (context as? android.app.Activity)?.let { act ->
+                    if (act is com.kestriel.ui.MainActivity) act.enterPip()
+                }
+            },
+        )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
             items(media, key = { it.id }) { item ->
                 MediaListRow(
@@ -222,17 +211,22 @@ fun LibraryScreen(
                         }
                     },
                 )
-            }
-        }
-    }
-}
-
-@Composable
 fun PlaylistsScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as KestrielApp
     val lists by app.container.library.observePlaylists().collectAsState(initial = emptyList())
+    val media by app.container.library.observeMedia().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    val sid = selectedId
+    val entryFlow = remember(sid) {
+        if (sid == null) {
+            kotlinx.coroutines.flow.flowOf(emptyList<com.kestriel.data.db.PlaylistEntryEntity>())
+        } else {
+            app.container.library.observePlaylistEntries(sid)
+        }
+    }
+    val entries by entryFlow.collectAsState(initial = emptyList())
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Playlists", style = MaterialTheme.typography.headlineMedium)
@@ -251,11 +245,72 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             },
-        ) { Text("Create") }
-        if (lists.isEmpty()) {
-            Text("No playlists yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            lists.forEach { Text(it.name) }
+        ) {
+            Text("Create")
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+            items(lists, key = { it.id }) { pl ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        pl.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedId = if (selectedId == pl.id) null else pl.id },
+                    )
+                    TextButton(onClick = {
+                        scope.launch { app.container.library.deletePlaylist(pl.id) }
+                        if (selectedId == pl.id) selectedId = null
+                    }) { Text("Delete") }
+                }
+            }
+        }
+        if (sid != null) {
+            Text("Entries", style = MaterialTheme.typography.titleSmall)
+            val mediaById = media.associateBy { it.id }
+            entries.forEachIndexed { index, entry ->
+                val item = mediaById[entry.mediaId]
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        item?.name ?: entry.mediaId,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = index > 0,
+                        onClick = {
+                            scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
+                        },
+                    ) { Text("Up") }
+                    TextButton(
+                        enabled = index < entries.lastIndex,
+                        onClick = {
+                            scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
+                        },
+                    ) { Text("Down") }
+                    TextButton(onClick = {
+                        scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
+                    }) { Text("Remove") }
+                }
+            }
+            Text("Add from library", style = MaterialTheme.typography.labelLarge)
+            media.take(16).forEach { m ->
+                TextButton(onClick = {
+                    scope.launch { app.container.library.addToPlaylist(sid, m.id) }
+                }) { Text("+ ${m.name}") }
+            }
+        }
+    }
+}
+
+ext(it.name) }
         }
     }
 }

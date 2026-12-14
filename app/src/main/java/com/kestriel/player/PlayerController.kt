@@ -1,12 +1,23 @@
 package com.kestriel.player
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+data class TrackChoice(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val label: String,
+    val selected: Boolean,
+)
 
 data class PlayerUiState(
     val title: String = "",
@@ -18,6 +29,10 @@ data class PlayerUiState(
     val muted: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val shuffle: Boolean = false,
+    /** AspectRatioFrameLayout resize mode. */
+    val resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    val audioTracks: List<TrackChoice> = emptyList(),
+    val textTracks: List<TrackChoice> = emptyList(),
 )
 
 /**
@@ -49,6 +64,21 @@ class PlayerController(context: Context) {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _state.value = _state.value.copy(shuffle = shuffleModeEnabled)
         }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            refreshTracks(tracks)
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)
+            ) {
+                _state.value = _state.value.copy(
+                    positionMs = player.currentPosition.coerceAtLeast(0),
+                    durationMs = player.duration.coerceAtLeast(0),
+                )
+            }
+        }
     }
 
     init {
@@ -64,6 +94,8 @@ class PlayerController(context: Context) {
             playing = true,
             positionMs = startMs,
             durationMs = 0,
+            audioTracks = emptyList(),
+            textTracks = emptyList(),
         )
     }
 
@@ -108,6 +140,93 @@ class PlayerController(context: Context) {
 
     fun toggleShuffle() {
         player.shuffleModeEnabled = !player.shuffleModeEnabled
+    }
+
+    fun cycleResizeMode() {
+        val next = when (_state.value.resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        _state.value = _state.value.copy(resizeMode = next)
+    }
+
+    fun cycleAudioTrack() {
+        val tracks = _state.value.audioTracks
+        if (tracks.isEmpty()) return
+        val current = tracks.indexOfFirst { it.selected }.let { if (it < 0) 0 else it }
+        val next = tracks[(current + 1) % tracks.size]
+        selectTrack(C.TRACK_TYPE_AUDIO, next.groupIndex, next.trackIndex)
+    }
+
+    fun cycleTextTrack() {
+        val tracks = _state.value.textTracks
+        if (tracks.isEmpty()) {
+            // Disable text if none listed
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            return
+        }
+        val current = tracks.indexOfFirst { it.selected }
+        // Off -> first -> ... -> off
+        if (current < 0) {
+            val first = tracks.first()
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
+            selectTrack(C.TRACK_TYPE_TEXT, first.groupIndex, first.trackIndex)
+        } else if (current >= tracks.lastIndex) {
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .build()
+            refreshTracks(player.currentTracks)
+        } else {
+            val next = tracks[current + 1]
+            selectTrack(C.TRACK_TYPE_TEXT, next.groupIndex, next.trackIndex)
+        }
+    }
+
+    private fun selectTrack(type: Int, groupIndex: Int, trackIndex: Int) {
+        val groups = player.currentTracks.groups
+        if (groupIndex !in groups.indices) return
+        val group = groups[groupIndex]
+        if (group.type != type) return
+        val override = TrackSelectionOverride(group.mediaTrackGroup, listOf(trackIndex))
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(type, false)
+            .setOverrideForType(override)
+            .build()
+    }
+
+    private fun refreshTracks(tracks: Tracks) {
+        val audio = mutableListOf<TrackChoice>()
+        val text = mutableListOf<TrackChoice>()
+        tracks.groups.forEachIndexed { gi, group ->
+            for (ti in 0 until group.length) {
+                if (!group.isTrackSupported(ti)) continue
+                val format = group.getTrackFormat(ti)
+                val label = format.label
+                    ?: format.language
+                    ?: "${group.type}/$ti"
+                val choice = TrackChoice(
+                    groupIndex = gi,
+                    trackIndex = ti,
+                    label = label,
+                    selected = group.isTrackSelected(ti),
+                )
+                when (group.type) {
+                    C.TRACK_TYPE_AUDIO -> audio += choice
+                    C.TRACK_TYPE_TEXT -> text += choice
+                }
+            }
+        }
+        _state.value = _state.value.copy(audioTracks = audio, textTracks = text)
     }
 
     fun release() {

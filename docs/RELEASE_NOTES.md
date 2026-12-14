@@ -2,28 +2,31 @@
 
 ## Shipped
 
-- Media library with single-file import and SAF folder scan
-- Media3 player with play/pause, seek ±10s, speed, volume/mute, repeat, shuffle, resume position
+- Media library: single-file import, **recursive SAF tree scan** (depth/count bounded), **MediaStore** audio/video import
+- Media3 player: play/pause, seek ±10s, speed, volume/mute, repeat, shuffle, resume position
+- **Aspect ratio cycle** (fit / zoom / fill), **audio track cycle**, **subtitle track cycle**
+- **Picture-in-Picture** entry from player chrome (O+)
 - Background audio via MediaSession service
 - Download queue (pause/resume/cancel, Range resume, concurrency limit 2)
+- **WorkManager** unique resume work after process death (re-pumps active queue)
 - SSRF-hardened downloads (https, public resolve, redirect re-check)
 - Cobalt integration (LAN base allowed; media URLs public-checked; confirm before enqueue)
+- **Cobalt multi-quality picker** (list options, then confirm URL)
 - Private vault (KST2 AES-GCM seals, PBKDF2 600k for new vaults, encrypted Cobalt API key)
+- Vault **openReadableFd** for playback handoff (still backed by wiped private open file)
+- Playlists: create, **delete**, **add/remove entries**, **reorder** up/down
 - In-app browser (https-only navigations)
 - Settings: theme, destination (library/vault), Cobalt, playback defaults
+- UI craft: Fraunces + Source Sans 3, spacing tokens, 4+More nav
+- License: **GPL-3.0** (personal single-user project, open source)
 
-## Deferred (post-v1.0.0)
+## Still thin / next
 
-- Picture-in-Picture
-- Subtitle track and audio track pickers
-- Aspect ratio modes
-- MediaStore device-wide scan
-- Full browser bookmarks / history UI polish
-- Playlist reorder / remove entries UI
-- Vault streaming FD API for playback without temp file
-- WorkManager re-drive of killed downloads (v1: partial files + user resume)
-- Cobalt multi-quality picker sheet (v1: first safe option + confirm)
+- True vault streaming without intermediate private file (FD still decrypts to wiped open file first)
+- Richer playlist UX (drag-and-drop, multi-select)
+- Full browser bookmarks / history
 - Raising PBKDF2 on existing vaults created before iters field (new vaults use 600k)
+- Source Sans 3 weight 400 font file (regular may still share medium metrics if asset was duplicated)
 
 ## Security notes
 

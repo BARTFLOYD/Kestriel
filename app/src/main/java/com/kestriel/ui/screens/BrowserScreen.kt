@@ -82,6 +82,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
     // Cobalt media URL pending user confirm before enqueue (SSRF / transparency).
     var pendingCobaltUrl by remember { mutableStateOf<String?>(null) }
     var pendingCobaltName by remember { mutableStateOf("cobalt.bin") }
+    var pendingCobaltItems by remember { mutableStateOf<List<com.kestriel.cobalt.CobaltPickerItem>>(emptyList()) }
     var cobaltLoading by remember { mutableStateOf(false) }
 
     fun normalizeAddress(raw: String): String {
@@ -261,13 +262,13 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                 status = "Confirm Cobalt URL to enqueue"
                             }
                             is CobaltResult.Picker -> {
-                                val first = result.items.firstOrNull()
-                                if (first == null) {
+                                if (result.items.isEmpty()) {
                                     status = "Empty picker"
+                                    pendingCobaltItems = emptyList()
                                 } else {
-                                    pendingCobaltUrl = first.url
-                                    pendingCobaltName = "cobalt-pick.bin"
-                                    status = "Confirm picker URL (${result.items.size} options, first shown)"
+                                    pendingCobaltItems = result.items
+                                    pendingCobaltUrl = null
+                                    status = "Pick quality (${result.items.size} options)"
                                 }
                             }
                             is CobaltResult.Error -> status = result.message
@@ -324,6 +325,31 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                         Text("Cancel")
                     }
                 }
+            }
+        }
+        if (pendingCobaltItems.isNotEmpty()) {
+            Column(Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs)) {
+                Text("Cobalt qualities", style = MaterialTheme.typography.titleSmall)
+                pendingCobaltItems.forEachIndexed { index, item ->
+                    val label = buildString {
+                        append(item.type.ifBlank { "item" })
+                        append(" · ")
+                        append(item.url.take(64))
+                        if (item.url.length > 64) append("…")
+                    }
+                    TextButton(
+                        onClick = {
+                            pendingCobaltUrl = item.url
+                            pendingCobaltName = "cobalt-${item.type.ifBlank { "pick" }}-$index.bin"
+                            pendingCobaltItems = emptyList()
+                            status = "Confirm Cobalt URL to enqueue"
+                        },
+                    ) { Text(label) }
+                }
+                TextButton(onClick = {
+                    pendingCobaltItems = emptyList()
+                    status = "Picker dismissed"
+                }) { Text("Dismiss") }
             }
         }
 
