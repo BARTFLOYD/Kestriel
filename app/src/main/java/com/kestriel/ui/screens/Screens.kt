@@ -227,6 +227,33 @@ fun LibraryScreen(
                             )
                         }
                     },
+                    secondaryAction = "Seal" to {
+                        scope.launch {
+                            if (!app.container.vault.isUnlocked) {
+                                scanMessage = "Unlock vault to seal"
+                                return@launch
+                            }
+                            scanning = true
+                            scanMessage = "Sealing…"
+                            runCatching {
+                                val bytes = withContext(Dispatchers.IO) {
+                                    context.contentResolver.openInputStream(android.net.Uri.parse(item.uri))
+                                        ?.use { it.readBytes() }
+                                        ?: error("Cannot read item")
+                                }
+                                app.container.vault.sealBytes(
+                                    name = item.name,
+                                    kind = item.kind,
+                                    mime = item.mime,
+                                    plain = bytes,
+                                )
+                                scanMessage = "Sealed to vault: ${item.name}"
+                            }.onFailure {
+                                scanMessage = it.message ?: "Seal failed"
+                            }
+                            scanning = false
+                        }
+                    },
                 )
             }
         }

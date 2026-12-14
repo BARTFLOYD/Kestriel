@@ -17,6 +17,9 @@
 - Playlists: create, **delete**, **add/remove entries**, **reorder** up/down
 - In-app browser (https-only navigations) + **recent history** (DataStore, 30 URLs)
 - Vault item **tap-to-play** via openToTemp / openReadableFd (wiped on lock)
+- Vault **stream-decrypt** media frames to open file (no full plaintext byte[] in RAM)
+- Library **Seal** action → vault when unlocked
+- Browser **bookmarks** (star/unstar) + history panel
 - MediaStore scan **runtime permission** gate (READ_MEDIA_* / READ_EXTERNAL_STORAGE)
 - Settings: theme, destination (library/vault), Cobalt, playback defaults
 - UI craft: Fraunces + **Source Sans 3** (Regular/Medium/Semibold real TTFs), spacing tokens, 4+More nav
@@ -24,9 +27,8 @@
 
 ## Still thin / next
 
-- True vault streaming without intermediate private file (FD still decrypts to wiped open file first)
+- Vault open still uses private wiped file (not pure streaming FD from ciphertext)
 - Richer playlist UX (drag-and-drop, multi-select)
-- Full browser **bookmarks** (history shipped thin)
 - Raising PBKDF2 on existing vaults created before iters field (new vaults use 600k)
 
 ## Security notes

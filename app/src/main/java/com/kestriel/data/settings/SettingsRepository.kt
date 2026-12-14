@@ -28,6 +28,7 @@ data class AppSettings(
     val shuffle: Boolean = false,
     /** Newest-first page URLs, capped. */
     val browserHistory: List<String> = emptyList(),
+    val browserBookmarks: List<String> = emptyList(),
 )
 
 class SettingsRepository(private val context: Context) {
@@ -44,6 +45,7 @@ class SettingsRepository(private val context: Context) {
         val repeat = stringPreferencesKey("repeat")
         val shuffle = booleanPreferencesKey("shuffle")
         val browserHistory = stringPreferencesKey("browser_history")
+        val browserBookmarks = stringPreferencesKey("browser_bookmarks")
     }
 
     private val secrets by lazy {
@@ -84,11 +86,8 @@ class SettingsRepository(private val context: Context) {
             rate = p[Keys.rate] ?: 1f,
             repeat = p[Keys.repeat] ?: "off",
             shuffle = p[Keys.shuffle] ?: false,
-            browserHistory = (p[Keys.browserHistory] ?: "")
-                .split("
-")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() },
+            browserHistory = parseHistory(p[Keys.browserHistory]),
+            browserBookmarks = parseHistory(p[Keys.browserBookmarks]),
         )
     }
 
@@ -107,10 +106,8 @@ class SettingsRepository(private val context: Context) {
                 rate = prefs[Keys.rate] ?: 1f,
                 repeat = prefs[Keys.repeat] ?: "off",
                 shuffle = prefs[Keys.shuffle] ?: false,
-                browserHistory = (prefs[Keys.browserHistory] ?: "")
-                    .split("\n")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() },
+                browserHistory = parseHistory(prefs[Keys.browserHistory]),
+                browserBookmarks = parseHistory(prefs[Keys.browserBookmarks]),
             )
             val next = transform(current)
             prefs[Keys.theme] = next.theme
@@ -128,6 +125,24 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.repeat] = next.repeat
             prefs[Keys.shuffle] = next.shuffle
             prefs[Keys.browserHistory] = next.browserHistory.take(30).joinToString("\n")
+            prefs[Keys.browserBookmarks] = next.browserBookmarks.take(50).joinToString("\n")
+        }
+    }
+
+
+    private fun parseHistory(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun toggleBrowserBookmark(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty() || clean == "about:blank") return
+        patch { cur ->
+            val has = clean in cur.browserBookmarks
+            val next = if (has) cur.browserBookmarks.filter { it != clean }
+            else listOf(clean) + cur.browserBookmarks
+            cur.copy(browserBookmarks = next.take(50))
         }
     }
 

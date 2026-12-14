@@ -146,9 +146,11 @@ class VaultRepository(
         val key = sessionKey ?: error("Vault locked")
         val row = vaultDao.get(id) ?: error("Missing vault item")
         val bytes = File(row.sealPath).readBytes()
-        val (_, media) = VaultCrypto.openSeal(key, bytes)
         val out = File(openDir(), "${UUID.randomUUID()}.bin")
-        out.writeBytes(media)
+        out.outputStream().use { os ->
+            VaultCrypto.openSealToStream(key, bytes, os)
+        }
+        // seal ciphertext can be GC'd; plaintext only on disk under wipe tracking
         openPlainFiles.add(out)
         out
     }

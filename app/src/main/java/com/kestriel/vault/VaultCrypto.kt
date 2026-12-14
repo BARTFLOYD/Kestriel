@@ -228,4 +228,52 @@ object VaultCrypto {
         }
         return headerPlain to mediaOut.toByteArray()
     }
+
+    /**
+     * Stream-decrypt media frames to [mediaOut] without buffering the whole payload in RAM.
+     * @return header JSON bytes
+     */
+    fun openSealToStream(key: SecretKey, bytes: ByteArray, mediaOut: OutputStream): ByteArray {
+        require(bytes.size >= 4 + FILE_NONCE_LEN) { "Truncated seal" }
+        val magic = bytes.copyOfRange(0, 4)
+        require(magic.contentEquals(MAGIC_KST2)) {
+            if (magic.contentEquals(MAGIC_KST1)) "KST1 seals are no longer supported"
+            else "Not a Kestriel KST2 seal"
+        }
+        val fileNonce = bytes.copyOfRange(4, 4 + FILE_NONCE_LEN)
+        var offset = 4 + FILE_NONCE_LEN
+
+        fun nextFrame(): ByteArray {
+            require(offset + 4 <= bytes.size) { "Truncated seal" }
+            val len = ByteBuffer.wrap(bytes, offset, 4).order(ByteOrder.BIG_ENDIAN).int
+            require(len in (IV_LEN + 16)..MAX_FRAME_BODY) { "Frame length out of range" }
+            offset += 4
+            require(offset + len <= bytes.size) { "Truncated seal frame" }
+            val frame = bytes.copyOfRange(offset - 4, offset + len)
+            offset += len
+            return frame
+        }
+
+        val headerPlain = decryptFrame(key, nextFrame(), fileNonce, ROLE_HEADER, 0)
+        var mediaIndex = 0
+        var trailerCount: Int? = null
+
+        while (offset < bytes.size) {
+            val frame = nextFrame()
+            val isLast = offset >= bytes.size
+            if (isLast) {
+                val plain = decryptFrame(key, frame, fileNonce, ROLE_TRAILER, 0)
+                require(plain.size == 4) { "Bad trailer" }
+                trailerCount = ByteBuffer.wrap(plain).order(ByteOrder.BIG_ENDIAN).int
+                break
+            }
+            val plain = decryptFrame(key, frame, fileNonce, ROLE_MEDIA, mediaIndex)
+            mediaOut.write(plain)
+            plain.fill(0)
+            mediaIndex++
+        }
+        require(trailerCount != null) { "Missing trailer" }
+        require(trailerCount == mediaIndex) { "Trailer media count mismatch" }
+        return headerPlain
+    }
 }

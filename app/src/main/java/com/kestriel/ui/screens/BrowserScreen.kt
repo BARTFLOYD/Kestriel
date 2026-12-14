@@ -202,6 +202,16 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             TextButton(onClick = { showHistory = !showHistory }) {
                 Text(if (showHistory) "Hide history" else "History")
             }
+            TextButton(
+                onClick = {
+                    val page = webViewRef?.url ?: address
+                    scope.launch { app.container.settings.toggleBrowserBookmark(page) }
+                },
+            ) {
+                val page = webViewRef?.url ?: address
+                val marked = page in settings.browserBookmarks
+                Text(if (marked) "Unstar" else "Star")
+            }
         }
         if (showHistory) {
             Column(
@@ -209,6 +219,22 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .padding(horizontal = MaterialTheme.spacing.sm),
             ) {
+                Text("Bookmarks", style = MaterialTheme.typography.titleSmall)
+                if (settings.browserBookmarks.isEmpty()) {
+                    Text("No bookmarks", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    settings.browserBookmarks.take(16).forEach { bm ->
+                        TextButton(
+                            onClick = {
+                                address = bm
+                                if (activeIndex in tabs.indices) {
+                                    tabs[activeIndex] = tabs[activeIndex].copy(url = bm)
+                                }
+                                webViewRef?.loadUrl(bm)
+                            },
+                        ) { Text("★ $bm", maxLines = 1) }
+                    }
+                }
                 Text("Recent", style = MaterialTheme.typography.titleSmall)
                 if (settings.browserHistory.isEmpty()) {
                     Text("No history yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
