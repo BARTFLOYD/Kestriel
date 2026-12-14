@@ -73,11 +73,29 @@ class VaultRepository(
             val wrapped = Base64.decode(json.getString("wrapped"), Base64.NO_WRAP)
             val iters = json.optInt("iters", 200_000)
             val kek = VaultCrypto.deriveKek(password, salt, iters)
-            sessionKey = VaultCrypto.unwrapDataKey(kek, iv, wrapped)
+            val dataKey = VaultCrypto.unwrapDataKey(kek, iv, wrapped)
+            sessionKey = dataKey
             this@VaultRepository.salt = salt
             wrapIv = iv
             wrapCipher = wrapped
+            if (iters < VaultCrypto.DEFAULT_ITERATIONS) {
+                val newIters = VaultCrypto.DEFAULT_ITERATIONS
+                val newKek = VaultCrypto.deriveKek(password, salt, newIters)
+                val rewrapped = VaultCrypto.wrapDataKey(newKek, dataKey)
+                meta.writeText(
+                    JSONObject()
+                        .put("v", json.optInt("v", 1))
+                        .put("iters", newIters)
+                        .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                        .put("iv", Base64.encodeToString(rewrapped.iv, Base64.NO_WRAP))
+                        .put("wrapped", Base64.encodeToString(rewrapped.ciphertext, Base64.NO_WRAP))
+                        .toString(),
+                )
+                wrapIv = rewrapped.iv
+                wrapCipher = rewrapped.ciphertext
+            }
         } finally {
+
             password.fill('\u0000')
         }
     }

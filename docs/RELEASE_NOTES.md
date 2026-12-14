@@ -18,6 +18,7 @@
 - In-app browser (https-only navigations) + **recent history** (DataStore, 30 URLs)
 - Vault item **tap-to-play** via openToTemp / openReadableFd (wiped on lock)
 - Vault **stream-decrypt** media frames to open file (no full plaintext byte[] in RAM)
+- **PBKDF2 upgrade on unlock** when meta iters < 600k (rewraps data key, rewrites vault.meta)
 - Library **Seal** action → vault when unlocked
 - Browser **bookmarks** (star/unstar) + history panel
 - MediaStore scan **runtime permission** gate (READ_MEDIA_* / READ_EXTERNAL_STORAGE)
@@ -29,7 +30,6 @@
 
 - Vault open still uses private wiped file (not pure streaming FD from ciphertext)
 - Richer playlist UX (drag-and-drop, multi-select)
-- Raising PBKDF2 on existing vaults created before iters field (new vaults use 600k)
 
 ## Security notes
 
