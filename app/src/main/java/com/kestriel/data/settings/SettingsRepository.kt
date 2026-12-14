@@ -26,6 +26,8 @@ data class AppSettings(
     val rate: Float = 1f,
     val repeat: String = "off",
     val shuffle: Boolean = false,
+    /** Newest-first page URLs, capped. */
+    val browserHistory: List<String> = emptyList(),
 )
 
 class SettingsRepository(private val context: Context) {
@@ -41,6 +43,7 @@ class SettingsRepository(private val context: Context) {
         val rate = floatPreferencesKey("rate")
         val repeat = stringPreferencesKey("repeat")
         val shuffle = booleanPreferencesKey("shuffle")
+        val browserHistory = stringPreferencesKey("browser_history")
     }
 
     private val secrets by lazy {
@@ -81,6 +84,11 @@ class SettingsRepository(private val context: Context) {
             rate = p[Keys.rate] ?: 1f,
             repeat = p[Keys.repeat] ?: "off",
             shuffle = p[Keys.shuffle] ?: false,
+            browserHistory = (p[Keys.browserHistory] ?: "")
+                .split("
+")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() },
         )
     }
 
@@ -99,6 +107,10 @@ class SettingsRepository(private val context: Context) {
                 rate = prefs[Keys.rate] ?: 1f,
                 repeat = prefs[Keys.repeat] ?: "off",
                 shuffle = prefs[Keys.shuffle] ?: false,
+                browserHistory = (prefs[Keys.browserHistory] ?: "")
+                    .split("\n")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
             )
             val next = transform(current)
             prefs[Keys.theme] = next.theme
@@ -115,6 +127,16 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.rate] = next.rate
             prefs[Keys.repeat] = next.repeat
             prefs[Keys.shuffle] = next.shuffle
+            prefs[Keys.browserHistory] = next.browserHistory.take(30).joinToString("\n")
+        }
+    }
+
+    suspend fun pushBrowserHistory(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty() || clean == "about:blank") return
+        patch { cur ->
+            val next = listOf(clean) + cur.browserHistory.filter { it != clean }
+            cur.copy(browserHistory = next.take(30))
         }
     }
 }

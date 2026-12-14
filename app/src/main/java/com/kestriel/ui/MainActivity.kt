@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
                         0 -> LibraryScreen(mod, controller)
                         1 -> BrowserScreen(mod)
                         2 -> DownloadsScreen(mod)
-                        3 -> VaultScreen(mod)
+                        3 -> VaultScreen(mod, controller)
                         4 -> PlaylistsScreen(mod)
                         else -> SettingsScreen(mod)
                     }

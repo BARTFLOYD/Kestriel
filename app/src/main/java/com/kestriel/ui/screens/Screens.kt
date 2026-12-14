@@ -55,6 +55,33 @@ fun LibraryScreen(
     val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf("") }
+    val mediaPerms = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { granted ->
+        if (granted.values.any { it }) {
+            scope.launch {
+                scanning = true
+                scanMessage = "Scanning MediaStore…"
+                try {
+                    val found = MediaScanner.scanMediaStore(context)
+                    if (found.isNotEmpty()) {
+                        app.container.library.upsertMediaAll(found)
+                    }
+                    scanMessage = if (found.isEmpty()) {
+                        "No MediaStore media (or permission limited)"
+                    } else {
+                        "Imported ${found.size} from MediaStore"
+                    }
+                } catch (t: Throwable) {
+                    scanMessage = t.message ?: "MediaStore scan failed"
+                } finally {
+                    scanning = false
+                }
+            }
+        } else {
+            scanMessage = "Media permission denied"
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -146,25 +173,15 @@ fun LibraryScreen(
             }
             Button(
                 onClick = {
-                    scope.launch {
-                        scanning = true
-                        scanMessage = "Scanning MediaStore…"
-                        try {
-                            val found = MediaScanner.scanMediaStore(context)
-                            if (found.isNotEmpty()) {
-                                app.container.library.upsertMediaAll(found)
-                            }
-                            scanMessage = if (found.isEmpty()) {
-                                "No MediaStore media"
-                            } else {
-                                "Imported ${found.size} from MediaStore"
-                            }
-                        } catch (t: Throwable) {
-                            scanMessage = t.message ?: "MediaStore scan failed"
-                        } finally {
-                            scanning = false
-                        }
+                    val perms = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        arrayOf(
+                            android.Manifest.permission.READ_MEDIA_AUDIO,
+                            android.Manifest.permission.READ_MEDIA_VIDEO,
+                        )
+                    } else {
+                        arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
                     }
+                    mediaPerms.launch(perms)
                 },
                 enabled = !scanning,
             ) {
@@ -317,13 +334,17 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VaultScreen(modifier: Modifier = Modifier) {
+fun VaultScreen(
+    modifier: Modifier = Modifier,
+    playerController: PlayerController,
+) {
     val app = LocalContext.current.applicationContext as KestrielApp
     val items by app.container.vault.items.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(app.container.vault.isUnlocked) }
+    var opening by remember { mutableStateOf(false) }
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Vault", style = MaterialTheme.typography.headlineMedium)
@@ -378,9 +399,44 @@ fun VaultScreen(modifier: Modifier = Modifier) {
             )
         } else {
             items.forEach { item ->
-                MediaListRow(title = item.name, meta = "${item.kind} · ${item.size} B")
+                MediaListRow(
+                    title = item.name,
+                    meta = "${item.kind} · ${item.size} B",
+                    onClick = {
+                        if (!unlocked || opening) return@MediaListRow
+                        scope.launch {
+                            opening = true
+                            message = "Decrypting…"
+                            runCatching {
+                                val file = app.container.vault.openToTemp(item.id)
+                                playerController.playUri(file.toURI().toString(), item.name)
+                                message = "Playing (open wiped on lock)"
+                            }.onFailure {
+                                message = it.message ?: "Open failed"
+                            }
+                            opening = false
+                        }
+                    },
+                )
             }
         }
+        if (opening) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text("Opening seal…", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        PlayerChrome(
+            controller = playerController,
+            onPip = {
+                (LocalContext.current as? android.app.Activity)?.let { act ->
+                    if (act is com.kestriel.ui.MainActivity) act.enterPip()
+                }
+            },
+        )
     }
 }
 

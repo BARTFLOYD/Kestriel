@@ -15,7 +15,9 @@
 - Private vault (KST2 AES-GCM seals, PBKDF2 600k for new vaults, encrypted Cobalt API key)
 - Vault **openReadableFd** for playback handoff (still backed by wiped private open file)
 - Playlists: create, **delete**, **add/remove entries**, **reorder** up/down
-- In-app browser (https-only navigations)
+- In-app browser (https-only navigations) + **recent history** (DataStore, 30 URLs)
+- Vault item **tap-to-play** via openToTemp / openReadableFd (wiped on lock)
+- MediaStore scan **runtime permission** gate (READ_MEDIA_* / READ_EXTERNAL_STORAGE)
 - Settings: theme, destination (library/vault), Cobalt, playback defaults
 - UI craft: Fraunces + **Source Sans 3** (Regular/Medium/Semibold real TTFs), spacing tokens, 4+More nav
 - License: **GPL-3.0** (personal single-user project, open source)
@@ -24,7 +26,7 @@
 
 - True vault streaming without intermediate private file (FD still decrypts to wiped open file first)
 - Richer playlist UX (drag-and-drop, multi-select)
-- Full browser bookmarks / history
+- Full browser **bookmarks** (history shipped thin)
 - Raising PBKDF2 on existing vaults created before iters field (new vaults use 600k)
 
 ## Security notes

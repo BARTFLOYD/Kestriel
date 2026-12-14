@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +84,8 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
     var pendingCobaltUrl by remember { mutableStateOf<String?>(null) }
     var pendingCobaltName by remember { mutableStateOf("cobalt.bin") }
     var pendingCobaltItems by remember { mutableStateOf<List<com.kestriel.cobalt.CobaltPickerItem>>(emptyList()) }
+    val settings by app.container.settings.settings.collectAsState(initial = com.kestriel.data.settings.AppSettings())
+    var showHistory by remember { mutableStateOf(false) }
     var cobaltLoading by remember { mutableStateOf(false) }
 
     fun normalizeAddress(raw: String): String {
@@ -193,8 +196,37 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                         tabs[activeIndex] = tabs[activeIndex].copy(url = target)
                     }
                     webViewRef?.loadUrl(target)
+                    scope.launch { app.container.settings.pushBrowserHistory(target) }
                 },
             ) { Text("Go") }
+            TextButton(onClick = { showHistory = !showHistory }) {
+                Text(if (showHistory) "Hide history" else "History")
+            }
+        }
+        if (showHistory) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.spacing.sm),
+            ) {
+                Text("Recent", style = MaterialTheme.typography.titleSmall)
+                if (settings.browserHistory.isEmpty()) {
+                    Text("No history yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    settings.browserHistory.take(12).forEach { hist ->
+                        TextButton(
+                            onClick = {
+                                address = hist
+                                if (activeIndex in tabs.indices) {
+                                    tabs[activeIndex] = tabs[activeIndex].copy(url = hist)
+                                }
+                                webViewRef?.loadUrl(hist)
+                                scope.launch { app.container.settings.pushBrowserHistory(hist) }
+                            },
+                        ) { Text(hist, maxLines = 1) }
+                    }
+                }
+            }
         }
 
         val progress = currentTab().progress
