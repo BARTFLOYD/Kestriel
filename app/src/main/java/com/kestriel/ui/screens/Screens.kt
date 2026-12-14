@@ -211,6 +211,12 @@ fun LibraryScreen(
                         }
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
 fun PlaylistsScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as KestrielApp
     val lists by app.container.library.observePlaylists().collectAsState(initial = emptyList())
@@ -306,11 +312,6 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                     scope.launch { app.container.library.addToPlaylist(sid, m.id) }
                 }) { Text("+ ${m.name}") }
             }
-        }
-    }
-}
-
-ext(it.name) }
         }
     }
 }
