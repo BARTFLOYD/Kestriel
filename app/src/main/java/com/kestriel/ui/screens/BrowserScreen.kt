@@ -84,7 +84,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
     var pendingCobaltUrl by remember { mutableStateOf<String?>(null) }
     var pendingCobaltName by remember { mutableStateOf("cobalt.bin") }
     var pendingCobaltItems by remember { mutableStateOf<List<com.kestriel.cobalt.CobaltPickerItem>>(emptyList()) }
-    val settings by app.container.settings.settings.collectAsState(initial = com.kestriel.data.settings.AppSettings())
+    val appSettings by app.container.settings.settings.collectAsState(initial = com.kestriel.data.settings.AppSettings())
     var showHistory by remember { mutableStateOf(false) }
     var cobaltLoading by remember { mutableStateOf(false) }
 
@@ -209,7 +209,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 },
             ) {
                 val page = webViewRef?.url ?: address
-                val marked = page in settings.browserBookmarks
+                val marked = page in appSettings.browserBookmarks
                 Text(if (marked) "Unstar" else "Star")
             }
         }
@@ -220,10 +220,10 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     .padding(horizontal = MaterialTheme.spacing.sm),
             ) {
                 Text("Bookmarks", style = MaterialTheme.typography.titleSmall)
-                if (settings.browserBookmarks.isEmpty()) {
+                if (appSettings.browserBookmarks.isEmpty()) {
                     Text("No bookmarks", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    settings.browserBookmarks.take(16).forEach { bm ->
+                    appSettings.browserBookmarks.take(16).forEach { bm ->
                         TextButton(
                             onClick = {
                                 address = bm
@@ -236,10 +236,10 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 Text("Recent", style = MaterialTheme.typography.titleSmall)
-                if (settings.browserHistory.isEmpty()) {
+                if (appSettings.browserHistory.isEmpty()) {
                     Text("No history yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    settings.browserHistory.take(12).forEach { hist ->
+                    appSettings.browserHistory.take(12).forEach { hist ->
                         TextButton(
                             onClick = {
                                 address = hist
@@ -419,13 +419,14 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 container.post {
                     if (webViewRef != null) return@post
                     val web = WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        settings.userAgentString = settings.userAgentString + " Kestriel/1.0"
+                        val ws = this.settings
+                        ws.javaScriptEnabled = true
+                        ws.domStorageEnabled = true
+                        ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        ws.allowFileAccess = false
+                        ws.allowContentAccess = false
+                        ws.cacheMode = WebSettings.LOAD_DEFAULT
+                        ws.userAgentString = ws.userAgentString + " Kestriel/1.0"
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 if (activeIndex in tabs.indices) {

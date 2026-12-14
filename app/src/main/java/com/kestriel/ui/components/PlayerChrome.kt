@@ -111,7 +111,7 @@ fun PlayerChrome(
 
                 IconButton(onClick = { controller.toggleMute() }) {
                     Icon(
-                        if (state.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        if (state.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
                         contentDescription = if (state.muted) "Unmute" else "Mute",
                     )
                 }

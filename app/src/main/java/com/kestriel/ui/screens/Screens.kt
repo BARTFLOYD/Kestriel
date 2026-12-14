@@ -365,7 +365,8 @@ fun VaultScreen(
     modifier: Modifier = Modifier,
     playerController: PlayerController,
 ) {
-    val app = LocalContext.current.applicationContext as KestrielApp
+    val activityContext = LocalContext.current
+    val app = activityContext.applicationContext as KestrielApp
     val items by app.container.vault.items.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -459,7 +460,7 @@ fun VaultScreen(
         PlayerChrome(
             controller = playerController,
             onPip = {
-                (LocalContext.current as? android.app.Activity)?.let { act ->
+                (activityContext as? android.app.Activity)?.let { act ->
                     if (act is com.kestriel.ui.MainActivity) act.enterPip()
                 }
             },
