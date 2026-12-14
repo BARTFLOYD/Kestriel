@@ -5,7 +5,8 @@ If a platform limit blocks a feature, document the limit and ship the closest va
 
 ## Vision
 
-Premium, lightweight, stable all-in-one media application for a **single user**:
+Premium, lightweight, stable all-in-one media application for a **single user** (author develops **tablet-first** via web AI + CI APKs; no desktop IDE required):
+
 
 1. Core media player (audio + video, broad format support via Media3)
 2. Media library (scan, metadata, playlists, favorites, sort/filter)

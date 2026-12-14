@@ -150,6 +150,20 @@ Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 
 ```
 ═╤══════════════════════════════════════════════════════════╤═
+ │           T A B L E T - F I R S T   W O R K F L O W        │
+═╧══════════════════════════════════════════════════════════╧═
+```
+
+Built and directed from **Android tablet + web AI** — no desktop IDE required.
+
+1. Agent pushes to `main`
+2. GitHub **Actions → Build APK** produces `Kestriel-debug.apk`
+3. Download the artifact on the tablet → install → send feedback in chat
+
+Details → [docs/DEV_WORKFLOW.md](docs/DEV_WORKFLOW.md)
+
+```
+═╤══════════════════════════════════════════════════════════╤═
  │                         B U I L D                          │
 ═╧══════════════════════════════════════════════════════════╧═
 ```
