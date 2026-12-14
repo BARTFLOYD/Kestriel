@@ -276,4 +276,60 @@ object VaultCrypto {
         require(trailerCount == mediaIndex) { "Trailer media count mismatch" }
         return headerPlain
     }
+
+    /**
+     * Stream-decrypt from a seal [file] into [mediaOut] without loading the whole seal into one byte[].
+     * Ciphertext is read frame-by-frame; only one frame is buffered at a time (plus pending).
+     * @return header JSON bytes
+     */
+    fun openSealFromFile(key: SecretKey, file: java.io.File, mediaOut: OutputStream): ByteArray {
+        java.io.FileInputStream(file).use { fis ->
+            val magic = ByteArray(4)
+            require(fis.read(magic) == 4) { "Truncated seal" }
+            require(magic.contentEquals(MAGIC_KST2)) {
+                if (magic.contentEquals(MAGIC_KST1)) "KST1 seals are no longer supported"
+                else "Not a Kestriel KST2 seal"
+            }
+            val fileNonce = ByteArray(FILE_NONCE_LEN)
+            require(fis.read(fileNonce) == FILE_NONCE_LEN) { "Truncated seal nonce" }
+
+            fun readFrame(): ByteArray? {
+                val lenBuf = ByteArray(4)
+                val r = fis.read(lenBuf)
+                if (r < 0) return null
+                require(r == 4) { "Truncated seal" }
+                val len = ByteBuffer.wrap(lenBuf).order(ByteOrder.BIG_ENDIAN).int
+                require(len in (IV_LEN + 16)..MAX_FRAME_BODY) { "Frame length out of range" }
+                val body = ByteArray(len)
+                var off = 0
+                while (off < len) {
+                    val n = fis.read(body, off, len - off)
+                    require(n > 0) { "Truncated seal frame" }
+                    off += n
+                }
+                return ByteBuffer.allocate(4 + len).order(ByteOrder.BIG_ENDIAN).putInt(len).put(body).array()
+            }
+
+            val headerFrame = readFrame() ?: error("Missing header frame")
+            val headerPlain = decryptFrame(key, headerFrame, fileNonce, ROLE_HEADER, 0)
+            var mediaIndex = 0
+            var pending = readFrame() ?: error("Missing media/trailer")
+            while (true) {
+                val next = readFrame()
+                if (next == null) {
+                    val trailerPlain = decryptFrame(key, pending, fileNonce, ROLE_TRAILER, 0)
+                    require(trailerPlain.size == 4) { "Bad trailer" }
+                    val trailerCount = ByteBuffer.wrap(trailerPlain).order(ByteOrder.BIG_ENDIAN).int
+                    require(trailerCount == mediaIndex) { "Trailer media count mismatch" }
+                    break
+                }
+                val plain = decryptFrame(key, pending, fileNonce, ROLE_MEDIA, mediaIndex)
+                mediaOut.write(plain)
+                plain.fill(0)
+                mediaIndex++
+                pending = next
+            }
+            return headerPlain
+        }
+    }
 }

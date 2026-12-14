@@ -1,6 +1,10 @@
 package com.kestriel.vault
 
 import android.content.Context
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import com.kestriel.data.db.VaultDao
 import com.kestriel.data.db.VaultEntity
@@ -152,23 +156,43 @@ class VaultRepository(
      * [lock] overwrites with zeros and deletes tracked opens.
      */
     /**
-     * Decrypt to a private open file and return a read-only [ParcelFileDescriptor].
-     * Caller should not assume the path is durable past [lock].
+     * Decrypt for playback and return a read-only [ParcelFileDescriptor].
+     * API 30+: memfd (no durable file under filesDir).
+     * Older: private wiped file under vault-open (tracked for [lock]).
      */
-    suspend fun openReadableFd(id: String): android.os.ParcelFileDescriptor = withContext(Dispatchers.IO) {
-        val file = openToTemp(id)
-        android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    suspend fun openReadableFd(id: String): ParcelFileDescriptor = withContext(Dispatchers.IO) {
+        val key = sessionKey ?: error("Vault locked")
+        val row = vaultDao.get(id) ?: error("Missing vault item")
+        val seal = File(row.sealPath)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val memFd = Os.memfd_create("kestriel-vault", 0)
+            try {
+                java.io.FileOutputStream(memFd).use { os ->
+                    VaultCrypto.openSealFromFile(key, seal, os)
+                    os.flush()
+                }
+                Os.lseek(memFd, 0, OsConstants.SEEK_SET)
+                // Dup into a ParcelFileDescriptor; close original memfd after adopt.
+                ParcelFileDescriptor.dup(memFd)
+            } finally {
+                try {
+                    Os.close(memFd)
+                } catch (_: Exception) {
+                }
+            }
+        } else {
+            val file = openToTemp(id)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
     }
 
     suspend fun openToTemp(id: String): File = withContext(Dispatchers.IO) {
         val key = sessionKey ?: error("Vault locked")
         val row = vaultDao.get(id) ?: error("Missing vault item")
-        val bytes = File(row.sealPath).readBytes()
         val out = File(openDir(), "${UUID.randomUUID()}.bin")
         out.outputStream().use { os ->
-            VaultCrypto.openSealToStream(key, bytes, os)
+            VaultCrypto.openSealFromFile(key, File(row.sealPath), os)
         }
-        // seal ciphertext can be GC'd; plaintext only on disk under wipe tracking
         openPlainFiles.add(out)
         out
     }

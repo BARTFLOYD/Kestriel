@@ -28,8 +28,7 @@
 
 ## Still thin / next
 
-- Vault open still uses private wiped file (not pure streaming FD from ciphertext)
-- Richer playlist UX (drag-and-drop, multi-select)
+- Vault open: **memfd FD on API 30+** (no durable plaintext file); older API wiped open file; seal read frame-by-frame via openSealFromFile
 
 ## Security notes
 

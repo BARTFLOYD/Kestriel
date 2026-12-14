@@ -1,6 +1,8 @@
 package com.kestriel.player
 
 import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -83,6 +85,64 @@ class PlayerController(context: Context) {
 
     init {
         player.addListener(listener)
+    }
+
+    /**
+     * Play from a [ParcelFileDescriptor] (vault memfd or wiped open file).
+     * Dups the FD for the data source; closes the passed [pfd] when setup finishes.
+     */
+    fun playFd(pfd: ParcelFileDescriptor, title: String, startMs: Long = 0) {
+        val factory = androidx.media3.datasource.DataSource.Factory {
+            object : androidx.media3.datasource.BaseDataSource(false) {
+                private var stream: ParcelFileDescriptor.AutoCloseInputStream? = null
+                private var opened = false
+
+                override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+                    val s = ParcelFileDescriptor.AutoCloseInputStream(
+                        ParcelFileDescriptor.dup(pfd.fileDescriptor),
+                    )
+                    stream = s
+                    opened = true
+                    transferStarted(dataSpec)
+                    return s.channel.size().coerceAtLeast(0L)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (length == 0) return 0
+                    val n = stream?.read(buffer, offset, length) ?: -1
+                    if (n > 0) bytesTransferred(n)
+                    return n
+                }
+
+                override fun getUri(): Uri = Uri.EMPTY
+
+                override fun close() {
+                    stream?.close()
+                    stream = null
+                    if (opened) {
+                        transferEnded()
+                        opened = false
+                    }
+                }
+            }
+        }
+        val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory)
+            .createMediaSource(MediaItem.fromUri(Uri.EMPTY))
+        player.setMediaSource(source, startMs)
+        player.prepare()
+        player.playWhenReady = true
+        _state.value = _state.value.copy(
+            title = title,
+            playing = true,
+            positionMs = startMs,
+            durationMs = 0,
+            audioTracks = emptyList(),
+            textTracks = emptyList(),
+        )
+        try {
+            pfd.close()
+        } catch (_: Exception) {
+        }
     }
 
     fun playUri(uri: String, title: String, startMs: Long = 0) {

@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -277,6 +278,8 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
         }
     }
     val entries by entryFlow.collectAsState(initial = emptyList())
+    var selectMode by remember { mutableStateOf(false) }
+    val selectedMediaIds = remember { mutableStateListOf<String>() }
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Playlists", style = MaterialTheme.typography.headlineMedium)
@@ -310,44 +313,96 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { selectedId = if (selectedId == pl.id) null else pl.id },
+                            .clickable {
+                                selectedId = if (selectedId == pl.id) null else pl.id
+                                selectMode = false
+                                selectedMediaIds.clear()
+                            },
                     )
                     TextButton(onClick = {
                         scope.launch { app.container.library.deletePlaylist(pl.id) }
-                        if (selectedId == pl.id) selectedId = null
+                        if (selectedId == pl.id) {
+                            selectedId = null
+                            selectMode = false
+                            selectedMediaIds.clear()
+                        }
                     }) { Text("Delete") }
                 }
             }
         }
         if (sid != null) {
-            Text("Entries", style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Entries", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = {
+                    selectMode = !selectMode
+                    if (!selectMode) selectedMediaIds.clear()
+                }) {
+                    Text(if (selectMode) "Done" else "Select")
+                }
+            }
+            if (selectMode && selectedMediaIds.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            selectedMediaIds.toList().forEach { mid ->
+                                app.container.library.removeFromPlaylist(sid, mid)
+                            }
+                            selectedMediaIds.clear()
+                        }
+                    }) { Text("Remove (${selectedMediaIds.size})") }
+                    TextButton(onClick = { selectedMediaIds.clear() }) { Text("Clear") }
+                }
+            }
             val mediaById = media.associateBy { it.id }
             entries.forEachIndexed { index, entry ->
                 val item = mediaById[entry.mediaId]
+                val checked = entry.mediaId in selectedMediaIds
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (selectMode) {
+                                if (checked) selectedMediaIds.remove(entry.mediaId)
+                                else selectedMediaIds.add(entry.mediaId)
+                            }
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (selectMode) {
+                        androidx.compose.material3.Checkbox(
+                            checked = checked,
+                            onCheckedChange = { on ->
+                                if (on) selectedMediaIds.add(entry.mediaId)
+                                else selectedMediaIds.remove(entry.mediaId)
+                            },
+                        )
+                    }
                     Text(
                         item?.name ?: entry.mediaId,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        enabled = index > 0,
-                        onClick = {
-                            scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
-                        },
-                    ) { Text("Up") }
-                    TextButton(
-                        enabled = index < entries.lastIndex,
-                        onClick = {
-                            scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
-                        },
-                    ) { Text("Down") }
-                    TextButton(onClick = {
-                        scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
-                    }) { Text("Remove") }
+                    if (!selectMode) {
+                        TextButton(
+                            enabled = index > 0,
+                            onClick = {
+                                scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
+                            },
+                        ) { Text("Up") }
+                        TextButton(
+                            enabled = index < entries.lastIndex,
+                            onClick = {
+                                scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
+                            },
+                        ) { Text("Down") }
+                        TextButton(onClick = {
+                            scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
+                        }) { Text("Remove") }
+                    }
                 }
             }
             Text("Add from library", style = MaterialTheme.typography.labelLarge)
@@ -359,7 +414,6 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
         }
     }
 }
-
 @Composable
 fun VaultScreen(
     modifier: Modifier = Modifier,
@@ -436,9 +490,9 @@ fun VaultScreen(
                             opening = true
                             message = "Decrypting…"
                             runCatching {
-                                val file = app.container.vault.openToTemp(item.id)
-                                playerController.playUri(file.toURI().toString(), item.name)
-                                message = "Playing (open wiped on lock)"
+                                val pfd = app.container.vault.openReadableFd(item.id)
+                                playerController.playFd(pfd, item.name)
+                                message = "Playing (memfd or wiped open)"
                             }.onFailure {
                                 message = it.message ?: "Open failed"
                             }
