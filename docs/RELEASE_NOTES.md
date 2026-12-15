@@ -5,7 +5,8 @@
 ### Library
 - Import file, recursive SAF scan, MediaStore + runtime permissions
 - Search box, favorites filter, sort name/added, Fav/Unfav, Seal to vault
-- Human-readable sizes
+- Human-readable sizes; Library/Vault/Downloads use LazyColumn where listed
+- UI filters rememberSaveable (search, favorites, download status, playlist selection)
 
 ### Player
 - Media3 transport, seek slider, ±10s, speed, mute, repeat, shuffle

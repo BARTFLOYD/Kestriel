@@ -27,7 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +61,8 @@ fun LibraryScreen(
     val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var favoritesOnly by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     val mediaPerms = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted ->
@@ -331,7 +333,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
     val media by app.container.library.observeMedia().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val sid = selectedId
     val entryFlow = remember(sid) {
         if (sid == null) {
@@ -341,7 +343,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
         }
     }
     val entries by entryFlow.collectAsState(initial = emptyList())
-    var selectMode by remember { mutableStateOf(false) }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
     val selectedMediaIds = remember { mutableStateListOf<String>() }
     var pendingDeletePlaylist by remember { mutableStateOf<String?>(null) }
 
@@ -491,7 +493,12 @@ fun VaultScreen(
     var unlocked by remember { mutableStateOf(app.container.vault.isUnlocked) }
     var opening by remember { mutableStateOf(false) }
 
-    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(MaterialTheme.spacing.screen),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+    ) {
         Text("Vault", style = MaterialTheme.typography.headlineMedium)
         Text(
             if (unlocked) "Unlocked" else "Locked",
@@ -544,34 +551,39 @@ fun VaultScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            items.forEach { item ->
-                MediaListRow(
-                    title = item.name,
-                    meta = "${item.kind} · ${Format.bytes(item.size)}",
-                    onClick = {
-                        if (!unlocked || opening) return@MediaListRow
-                        scope.launch {
-                            opening = true
-                            message = "Decrypting…"
-                            runCatching {
-                                val pfd = app.container.vault.openReadableFd(item.id)
-                                playerController.playFd(pfd, item.name)
-                                message = "Playing (memfd or wiped open)"
-                            }.onFailure {
-                                message = it.message ?: "Open failed"
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    MediaListRow(
+                        title = item.name,
+                        meta = "${item.kind} · ${Format.bytes(item.size)}",
+                        onClick = {
+                            if (!unlocked || opening) return@MediaListRow
+                            scope.launch {
+                                opening = true
+                                message = "Decrypting…"
+                                runCatching {
+                                    val pfd = app.container.vault.openReadableFd(item.id)
+                                    playerController.playFd(pfd, item.name)
+                                    message = "Playing (memfd or wiped open)"
+                                }.onFailure {
+                                    message = it.message ?: "Open failed"
+                                }
+                                opening = false
                             }
-                            opening = false
-                        }
-                    },
-                    secondaryAction = "Delete" to {
-                        scope.launch {
-                            runCatching {
-                                app.container.vault.remove(item.id)
-                                message = "Deleted ${item.name}"
-                            }.onFailure { message = it.message ?: "Delete failed" }
-                        }
-                    },
-                )
+                        },
+                        secondaryAction = "Delete" to {
+                            scope.launch {
+                                runCatching {
+                                    app.container.vault.remove(item.id)
+                                    message = "Deleted ${item.name}"
+                                }.onFailure { message = it.message ?: "Delete failed" }
+                            }
+                        },
+                    )
+                }
             }
         }
         if (opening) {
@@ -601,9 +613,14 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf("all") }
+    var statusFilter by rememberSaveable { mutableStateOf("all") }
 
-    Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(MaterialTheme.spacing.screen),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+    ) {
         Text("Downloads", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = {
             scope.launch { app.container.downloads.clearTerminal() }
@@ -658,20 +675,22 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
         } else if (shownTasks.isEmpty()) {
             Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            shownTasks.forEach { task ->
-                val total = task.bytesTotal
-                val progress = if (total != null && total > 0) {
-                    (task.bytesDone.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                } else null
-                MediaListRow(
-                    title = task.filename,
-                    meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + " · ${task.destination}",
-                    progress = progress,
-                    statusLabel = task.status,
-                    primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },
-                    secondaryAction = "Resume" to { app.container.coordinator.resume(task.id) },
-                    tertiaryAction = "Cancel" to { app.container.coordinator.cancel(task.id) },
-                )
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                items(shownTasks, key = { it.id }) { task ->
+                    val total = task.bytesTotal
+                    val progress = if (total != null && total > 0) {
+                        (task.bytesDone.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    } else null
+                    MediaListRow(
+                        title = task.filename,
+                        meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + " · ${task.destination}",
+                        progress = progress,
+                        statusLabel = task.status,
+                        primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },
+                        secondaryAction = "Resume" to { app.container.coordinator.resume(task.id) },
+                        tertiaryAction = "Cancel" to { app.container.coordinator.cancel(task.id) },
+                    )
+                }
             }
         }
     }
