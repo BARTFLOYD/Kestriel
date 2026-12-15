@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
@@ -80,7 +80,7 @@ fun PlayerChrome(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
+                    .heightIn(min = space.playerMin, max = space.playerMin * 2),
                 update = {
                     it.player = controller.player
                     it.resizeMode = state.resizeMode
@@ -109,14 +109,14 @@ fun PlayerChrome(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { controller.seekBy(-10_000) }) { Text("−10s") }
+                TextButton(onClick = { controller.seekBy(-10_000) }) { Text("−10s", style = MaterialTheme.typography.labelLarge) }
                 FilledIconButton(onClick = { controller.toggle() }) {
                     Icon(
                         if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (state.playing) "Pause" else "Play",
                     )
                 }
-                TextButton(onClick = { controller.seekBy(10_000) }) { Text("+10s") }
+                TextButton(onClick = { controller.seekBy(10_000) }) { Text("+10s", style = MaterialTheme.typography.labelLarge) }
             }
 
             Row(

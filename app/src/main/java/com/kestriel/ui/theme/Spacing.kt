@@ -15,8 +15,13 @@ data class KestrielSpacing(
     val md: Dp = 16.dp,
     val lg: Dp = 24.dp,
     val xl: Dp = 32.dp,
-    val screen: Dp = 16.dp,
+    val screen: Dp = 20.dp,
     val minTouch: Dp = 48.dp,
+    /** Inline progress / secondary icons */
+    val iconSm: Dp = 22.dp,
+    val stroke: Dp = 2.dp,
+    /** Theater stage minimum height on phones; tablets use fraction instead */
+    val playerMin: Dp = 220.dp,
 )
 
 val LocalKestrielSpacing = staticCompositionLocalOf { KestrielSpacing() }

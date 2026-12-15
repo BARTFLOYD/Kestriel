@@ -233,7 +233,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                 }
                                 webViewRef?.loadUrl(bm)
                             },
-                        ) { Text("★ $bm", maxLines = 1) }
+                        ) { Text(bm, maxLines = 1, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
                 Text("Recent", style = MaterialTheme.typography.titleSmall)
@@ -342,7 +342,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(MaterialTheme.spacing.iconSm), strokeWidth = MaterialTheme.spacing.stroke)
                 Text("Working with Cobalt…", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -392,7 +392,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 pendingCobaltItems.forEachIndexed { index, item ->
                     val label = buildString {
                         append(item.type.ifBlank { "item" })
-                        append(" · ")
+                        append("  ")
                         append(item.url.take(64))
                         if (item.url.length > 64) append("…")
                     }

@@ -28,11 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.kestriel.KestrielApp
 import com.kestriel.data.db.MediaEntity
 import com.kestriel.library.MediaScanner
 import com.kestriel.player.PlayerController
+import com.kestriel.ui.components.EmptyHint
 import com.kestriel.ui.components.MediaListRow
 import com.kestriel.ui.components.PlayerChrome
 import com.kestriel.ui.theme.spacing
@@ -192,7 +192,7 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(MaterialTheme.spacing.iconSm), strokeWidth = MaterialTheme.spacing.stroke)
                 Text(scanMessage.ifBlank { "Scanning…" }, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -250,8 +250,8 @@ fun LibraryScreen(
                 if (libSettings.sortDir == "asc") sorted else sorted.reversed()
             }
         Text(
-            if (media.isEmpty()) "No items yet. Import or download into the library."
-            else "${visibleMedia.size} shown · ${media.size} total",
+            if (media.isEmpty()) "Library is empty"
+            else "${visibleMedia.size} of ${media.size}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -263,11 +263,23 @@ fun LibraryScreen(
                 }
             },
         )
+        if (visibleMedia.isEmpty() && !scanning) {
+            EmptyHint(
+                title = if (media.isEmpty()) "Nothing here yet" else "No matches",
+                body = if (media.isEmpty()) "Import a file, scan a folder, or download into the library."
+                else "Try clearing search or the favorites filter.",
+            )
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
             items(visibleMedia, key = { it.id }) { item ->
                 MediaListRow(
                     title = item.name,
-                    meta = "${item.kind} · ${Format.bytes(item.size)}" + if (item.favorite) " · ★" else "",
+                    meta = buildString {
+                        append(item.kind)
+                        append("  ")
+                        append(Format.bytes(item.size))
+                        if (item.favorite) append("  Favorite")
+                    },
                     onClick = {
                         playerController.playUri(item.uri, item.name, item.positionMs)
                         scope.launch {

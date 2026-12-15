@@ -155,7 +155,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         Text("Browser data", style = MaterialTheme.typography.titleMedium)
         Text(
-            "History: ${settings.browserHistory.size} · Bookmarks: ${settings.browserBookmarks.size}",
+            "History ${settings.browserHistory.size}    Bookmarks ${settings.browserBookmarks.size}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -176,12 +176,12 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         Text("About", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Kestriel ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_TYPE}",
+            "Kestriel ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  ${BuildConfig.BUILD_TYPE}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            "Personal single-user app · GPL-3.0 · tablet-first",
+            "Personal single-user app. GPL-3.0. Tablet-first.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

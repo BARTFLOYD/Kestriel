@@ -96,7 +96,10 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
         }) { Text("Enqueue") }
         val shownTasks = tasks.filter { statusFilter == "all" || it.status == statusFilter }
         if (tasks.isEmpty()) {
-            EmptyHint("Queue empty. Paste an https URL to download into library or vault.")
+            EmptyHint(
+                title = "Nothing in the queue",
+                body = "Paste an https URL below to download into the library or vault.",
+            )
         } else if (shownTasks.isEmpty()) {
             Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -108,7 +111,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                     } else null
                     MediaListRow(
                         title = task.filename,
-                        meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + " · ${task.destination}",
+                        meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + "  " + task.destination,
                         progress = progress,
                         statusLabel = task.status,
                         primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },

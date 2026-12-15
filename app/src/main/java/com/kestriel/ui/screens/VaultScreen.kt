@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import com.kestriel.KestrielApp
 import com.kestriel.player.PlayerController
 import com.kestriel.ui.components.MediaListRow
@@ -71,7 +70,7 @@ fun VaultScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
             Button(onClick = {
                 scope.launch {
                     runCatching {
@@ -102,11 +101,10 @@ fun VaultScreen(
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (items.isEmpty()) {
-            Text(
-                if (unlocked) "Vault is empty. Download with destination vault or seal from library."
-                else "Unlock to see sealed items.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            com.kestriel.ui.components.EmptyHint(
+                title = if (unlocked) "Vault is empty" else "Vault locked",
+                body = if (unlocked) "Seal from the library or download with destination set to vault."
+                else "Unlock with your password to browse sealed media.",
             )
         } else {
             LazyColumn(
@@ -116,7 +114,7 @@ fun VaultScreen(
                 items(items, key = { it.id }) { item ->
                     MediaListRow(
                         title = item.name,
-                        meta = "${item.kind} · ${Format.bytes(item.size)}",
+                        meta = "${item.kind}  ${Format.bytes(item.size)}",
                         onClick = {
                             if (!unlocked || opening) return@MediaListRow
                             scope.launch {
@@ -149,7 +147,7 @@ fun VaultScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(MaterialTheme.spacing.iconSm), strokeWidth = MaterialTheme.spacing.stroke)
                 Text("Opening seal…", style = MaterialTheme.typography.bodySmall)
             }
         }
