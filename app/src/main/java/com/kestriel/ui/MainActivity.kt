@@ -1,8 +1,8 @@
 package com.kestriel.ui
 
 import android.app.PictureInPictureParams
-import android.os.Build
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -32,17 +32,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.kestriel.KestrielApp
 import com.kestriel.player.PlayerController
 import com.kestriel.ui.screens.BrowserScreen
@@ -54,14 +58,19 @@ import com.kestriel.ui.screens.VaultScreen
 import com.kestriel.ui.theme.KestrielTheme
 import com.kestriel.ui.theme.spacing
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 /**
  * Primary nav: Library, Browser, Downloads, Vault (4).
  * Playlists + Settings live under More sheet — avoids a crowded 6-tab bar.
+ * Graph is Navigation Compose [NavHost] with [KestrielRoutes].
  */
 class MainActivity : ComponentActivity() {
     private var playerController: PlayerController? = null
+
+    /** Soft handoff: VIEW/SEND https → navigate to Browser once NavHost is ready. */
+    private val deepLinkRoutes = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,34 +85,53 @@ class MainActivity : ComponentActivity() {
                 initial = com.kestriel.data.settings.AppSettings(),
             )
             KestrielTheme(themeMode = settings.theme) {
-                // 0 Library, 1 Browser, 2 Downloads, 3 Vault, 4 Playlists, 5 Settings
-                var index by rememberSaveable { mutableIntStateOf(0) }
+                val navController = rememberNavController()
+                val backStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = backStackEntry?.destination?.route
                 var moreOpen by remember { mutableStateOf(false) }
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 val space = MaterialTheme.spacing
 
+                // Deep-link / share: jump to Browser (cold start + onNewIntent).
+                LaunchedEffect(navController) {
+                    deepLinkRoutes.collect { route ->
+                        navController.navigate(route) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                fun navigatePrimary(route: String) {
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+
                 val primary = listOf(
-                    NavTab(0, "Library", Icons.Default.LibraryMusic),
-                    NavTab(1, "Browser", Icons.Default.Language),
-                    NavTab(2, "Downloads", Icons.Default.Download),
-                    NavTab(3, "Vault", Icons.Default.Lock),
+                    Triple(KestrielRoutes.Library, "Library", Icons.Default.LibraryMusic),
+                    Triple(KestrielRoutes.Browser, "Browser", Icons.Default.Language),
+                    Triple(KestrielRoutes.Downloads, "Downloads", Icons.Default.Download),
+                    Triple(KestrielRoutes.Vault, "Vault", Icons.Default.Lock),
                 )
-                val moreSelected = index == 4 || index == 5
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     bottomBar = {
                         NavigationBar {
-                            primary.forEach { tab ->
+                            primary.forEach { (route, label, icon) ->
                                 NavigationBarItem(
-                                    selected = index == tab.route,
-                                    onClick = { index = tab.route },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
+                                    selected = currentRoute == route,
+                                    onClick = { navigatePrimary(route) },
+                                    icon = { Icon(icon, contentDescription = label) },
+                                    label = { Text(label) },
                                 )
                             }
                             NavigationBarItem(
-                                selected = moreSelected,
+                                selected = KestrielRoutes.isMore(currentRoute),
                                 onClick = { moreOpen = true },
                                 icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
                                 label = { Text("More") },
@@ -111,14 +139,31 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 ) { padding ->
-                    val mod = Modifier.padding(padding).fillMaxSize()
-                    when (index) {
-                        0 -> LibraryScreen(mod, controller)
-                        1 -> BrowserScreen(mod)
-                        2 -> DownloadsScreen(mod)
-                        3 -> VaultScreen(mod, controller)
-                        4 -> PlaylistsScreen(mod)
-                        else -> SettingsScreen(mod)
+                    NavHost(
+                        navController = navController,
+                        startDestination = KestrielRoutes.Library,
+                        modifier = Modifier
+                            .padding(padding)
+                            .fillMaxSize(),
+                    ) {
+                        composable(KestrielRoutes.Library) {
+                            LibraryScreen(Modifier.fillMaxSize(), controller)
+                        }
+                        composable(KestrielRoutes.Browser) {
+                            BrowserScreen(Modifier.fillMaxSize())
+                        }
+                        composable(KestrielRoutes.Downloads) {
+                            DownloadsScreen(Modifier.fillMaxSize())
+                        }
+                        composable(KestrielRoutes.Vault) {
+                            VaultScreen(Modifier.fillMaxSize(), controller)
+                        }
+                        composable(KestrielRoutes.Playlists) {
+                            PlaylistsScreen(Modifier.fillMaxSize())
+                        }
+                        composable(KestrielRoutes.Settings) {
+                            SettingsScreen(Modifier.fillMaxSize())
+                        }
                     }
                 }
 
@@ -136,18 +181,18 @@ class MainActivity : ComponentActivity() {
                             MoreRow(
                                 icon = Icons.Default.Folder,
                                 label = "Playlists",
-                                selected = index == 4,
+                                selected = currentRoute == KestrielRoutes.Playlists,
                                 onClick = {
-                                    index = 4
+                                    navigatePrimary(KestrielRoutes.Playlists)
                                     moreOpen = false
                                 },
                             )
                             MoreRow(
                                 icon = Icons.Default.Settings,
                                 label = "Settings",
-                                selected = index == 5,
+                                selected = currentRoute == KestrielRoutes.Settings,
                                 onClick = {
-                                    index = 5
+                                    navigatePrimary(KestrielRoutes.Settings)
                                     moreOpen = false
                                 },
                             )
@@ -171,9 +216,8 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val url = intent.dataString ?: return
                 if (url.startsWith("https://")) {
-                    // Stash for browser tab — Settings DataStore history as soft handoff
-                    // User opens Browser; URL also pushed to history.
-                    kotlinx.coroutines.MainScope().launch {
+                    deepLinkRoutes.tryEmit(KestrielRoutes.Browser)
+                    MainScope().launch {
                         app.container.settings.pushBrowserHistory(url)
                     }
                 }
@@ -182,7 +226,8 @@ class MainActivity : ComponentActivity() {
                 if (intent.type == "text/plain") {
                     val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
                     if (text.startsWith("https://")) {
-                        kotlinx.coroutines.MainScope().launch {
+                        deepLinkRoutes.tryEmit(KestrielRoutes.Browser)
+                        MainScope().launch {
                             app.container.settings.pushBrowserHistory(text)
                         }
                     }
@@ -201,13 +246,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-
         playerController?.release()
         playerController = null
         super.onDestroy()
     }
-
-    private data class NavTab(val route: Int, val label: String, val icon: ImageVector)
 }
 
 @Composable
