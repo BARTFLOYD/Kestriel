@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +38,7 @@ import com.kestriel.KestrielApp
 import com.kestriel.data.db.MediaEntity
 import com.kestriel.library.MediaScanner
 import com.kestriel.player.PlayerController
+import com.kestriel.util.Format
 import com.kestriel.ui.components.MediaListRow
 import com.kestriel.ui.components.PlayerChrome
 import com.kestriel.ui.theme.spacing
@@ -56,6 +58,8 @@ fun LibraryScreen(
     val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var favoritesOnly by remember { mutableStateOf(false) }
     val mediaPerms = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted ->
@@ -191,7 +195,7 @@ fun LibraryScreen(
         }
         Text(
             if (media.isEmpty()) "No items yet. Import or download into the library."
-            else "${media.size} pieces",
+            else "${visibleMedia.size} shown · ${media.size} total",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -204,6 +208,26 @@ fun LibraryScreen(
                 Text(scanMessage.ifBlank { "Scanning…" }, style = MaterialTheme.typography.bodyMedium)
             }
         }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search library") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+            FilterChip(
+                selected = favoritesOnly,
+                onClick = { favoritesOnly = !favoritesOnly },
+                label = { Text("Favorites") },
+            )
+        }
+        val visibleMedia = media.filter { item ->
+            val q = query.trim()
+            val matchQ = q.isEmpty() || item.name.contains(q, ignoreCase = true)
+            val matchFav = !favoritesOnly || item.favorite
+            matchQ && matchFav
+        }
         PlayerChrome(
             controller = playerController,
             onPip = {
@@ -213,10 +237,10 @@ fun LibraryScreen(
             },
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
-            items(media, key = { it.id }) { item ->
+            items(visibleMedia, key = { it.id }) { item ->
                 MediaListRow(
                     title = item.name,
-                    meta = "${item.kind} · ${item.size} B",
+                    meta = "${item.kind} · ${Format.bytes(item.size)}" + if (item.favorite) " · ★" else "",
                     onClick = {
                         playerController.playUri(item.uri, item.name, item.positionMs)
                         scope.launch {
@@ -451,6 +475,7 @@ fun VaultScreen(
             label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -494,7 +519,7 @@ fun VaultScreen(
             items.forEach { item ->
                 MediaListRow(
                     title = item.name,
-                    meta = "${item.kind} · ${item.size} B",
+                    meta = "${item.kind} · ${Format.bytes(item.size)}",
                     onClick = {
                         if (!unlocked || opening) return@MediaListRow
                         scope.launch {
@@ -508,6 +533,14 @@ fun VaultScreen(
                                 message = it.message ?: "Open failed"
                             }
                             opening = false
+                        }
+                    },
+                    secondaryAction = "Delete" to {
+                        scope.launch {
+                            runCatching {
+                                app.container.vault.remove(item.id)
+                                message = "Deleted ${item.name}"
+                            }.onFailure { message = it.message ?: "Delete failed" }
                         }
                     },
                 )
@@ -537,11 +570,15 @@ fun VaultScreen(
 fun DownloadsScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as KestrielApp
     val tasks by app.container.downloads.observe().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Downloads", style = MaterialTheme.typography.headlineMedium)
+        TextButton(onClick = {
+            scope.launch { app.container.downloads.clearTerminal() }
+        }) { Text("Clear finished") }
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
@@ -578,7 +615,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
             filename = ""
         }) { Text("Enqueue") }
         if (tasks.isEmpty()) {
-            Text("Queue empty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Queue empty. Paste an https URL to download into library or vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             tasks.forEach { task ->
                 val total = task.bytesTotal
@@ -587,7 +624,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                 } else null
                 MediaListRow(
                     title = task.filename,
-                    meta = "${task.bytesDone}" + (total?.let { " / $it" } ?: "") + " · ${task.destination}",
+                    meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + " · ${task.destination}",
                     progress = progress,
                     statusLabel = task.status,
                     primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },

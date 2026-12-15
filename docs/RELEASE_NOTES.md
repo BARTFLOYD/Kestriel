@@ -2,30 +2,49 @@
 
 ## Shipped
 
-- Media library: single-file import, recursive SAF tree scan (bounded), MediaStore import + runtime perms
-- Favorites toggle on library rows
-- Media3 player: seek, speed, mute, repeat, shuffle, resume, aspect ratio, audio/text tracks, PiP
-- Background audio (MediaSession)
-- Download queue + WorkManager resume after process death
-- SSRF-hardened downloads; Cobalt + multi-quality picker + confirm
-- Vault KST2 AES-GCM, PBKDF2 600k (upgrade on unlock for legacy meta)
-- Vault seal from library; tap-to-play via **memfd FD (API 30+)** or wiped open file; frame-by-frame seal read
-- Wipe orphan vault-open files on app start
-- Playlists: create/delete, add/remove, reorder, **multi-select + select-all + bulk remove**
-- Browser: https-only, history, bookmarks, clear from Settings
-- UI: Fraunces + Source Sans 3, spacing tokens, 4+More nav
-- License: GPL-3.0 (personal single-user, open source)
-- Tablet-first workflow: CI debug APK artifact
+### Library
+- Import file, recursive SAF scan, MediaStore + runtime permissions
+- Search box, favorites filter, Fav/Unfav, Seal to vault
+- Human-readable sizes
+
+### Player
+- Media3 transport, seek slider, ±10s, speed, mute, repeat, shuffle
+- Aspect / audio / subtitle cycles, PiP, keepScreenOn, position poll
+- Resume position memory
+
+### Downloads
+- Queue pause/resume/cancel, Range, concurrency 2
+- Clear finished tasks, human sizes, WorkManager resume
+- SSRF policy + confirm-before-enqueue
+
+### Cobalt
+- Self-hosted base, encrypted API key, multi-quality picker
+
+### Vault
+- KST2 AES-GCM, PBKDF2 600k (+ upgrade on unlock)
+- memfd FD play (API 30+), frame-by-frame openSealFromFile
+- Wipe orphans on start; delete sealed items
+
+### Playlists
+- Create/delete, add/remove, reorder, multi-select, select-all, bulk remove
+
+### Browser
+- https-only WebView, history, bookmarks, clear from Settings
+
+### App shell
+- Theme system / dark-light-system, Fraunces + Source Sans 3
+- 4-tab + More, spacing tokens, tablet-first CI APK
+- Settings About (version), GPL-3.0
 
 ## Still thin / next
 
-- Drag-and-drop playlist reorder (touch)
-- True on-the-fly decrypt DataSource (no full decrypt-before-play)
+- Drag-and-drop playlist reorder
+- True progressive decrypt DataSource (play while decrypting)
 - Optional Rust/JNI seal path
 
 ## Security notes
 
-- Download sink rejects non-public destinations
-- Cobalt API key in EncryptedSharedPreferences
-- KST2 frame binding; KST1 rejected
-- Decrypted opens: memfd (API 30+) or wiped `filesDir/vault-open`
+- Non-public download destinations rejected
+- Cobalt key in EncryptedSharedPreferences
+- KST2 only; KST1 rejected
+- Opens: memfd or wiped vault-open

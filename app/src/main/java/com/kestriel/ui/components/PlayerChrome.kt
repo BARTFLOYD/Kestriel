@@ -21,12 +21,15 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kestriel.player.PlayerController
+import com.kestriel.util.Format
 import com.kestriel.ui.theme.spacing
 
 /**
@@ -48,6 +52,13 @@ fun PlayerChrome(
 ) {
     val state by controller.state.collectAsState()
     val space = MaterialTheme.spacing
+    // Keep position/duration fresh while playing (slider).
+    LaunchedEffect(controller) {
+        while (true) {
+            controller.pollPosition()
+            delay(500)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -64,6 +75,7 @@ fun PlayerChrome(
                         player = controller.player
                         useController = true
                         resizeMode = state.resizeMode
+                        keepScreenOn = true
                     }
                 },
                 modifier = Modifier
@@ -77,6 +89,19 @@ fun PlayerChrome(
 
             if (state.title.isNotBlank()) {
                 Text(state.title, style = MaterialTheme.typography.titleSmall)
+            }
+
+            if (state.durationMs > 0) {
+                Slider(
+                    value = state.positionMs.coerceIn(0, state.durationMs).toFloat(),
+                    onValueChange = { controller.seek(it.toLong()) },
+                    valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(Format.durationMs(state.positionMs), style = MaterialTheme.typography.labelSmall)
+                    Text(Format.durationMs(state.durationMs), style = MaterialTheme.typography.labelSmall)
+                }
             }
 
             Row(

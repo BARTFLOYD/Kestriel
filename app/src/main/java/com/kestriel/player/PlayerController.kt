@@ -289,6 +289,14 @@ class PlayerController(context: Context) {
         _state.value = _state.value.copy(audioTracks = audio, textTracks = text)
     }
 
+    fun pollPosition() {
+        _state.value = _state.value.copy(
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            durationMs = player.duration.coerceAtLeast(0),
+            playing = player.isPlaying,
+        )
+    }
+
     fun release() {
         player.removeListener(listener)
         player.release()

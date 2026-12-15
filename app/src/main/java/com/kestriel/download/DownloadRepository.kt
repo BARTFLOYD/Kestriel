@@ -55,4 +55,8 @@ class DownloadRepository(private val taskDao: TaskDao) {
     suspend fun get(id: String) = taskDao.get(id)
 
     suspend fun delete(id: String) = taskDao.delete(id)
+
+    suspend fun clearTerminal() {
+        taskDao.deleteByStatuses(listOf("completed", "failed", "cancelled"))
+    }
 }
