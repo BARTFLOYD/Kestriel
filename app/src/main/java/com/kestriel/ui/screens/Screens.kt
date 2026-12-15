@@ -244,8 +244,8 @@ fun LibraryScreen(
                                 }
                                 app.container.vault.sealBytes(
                                     name = item.name,
-                                    kind = item.kind,
                                     mime = item.mime,
+                                    kind = item.kind,
                                     plain = bytes,
                                 )
                                 scanMessage = "Sealed to vault: ${item.name}"
@@ -253,6 +253,11 @@ fun LibraryScreen(
                                 scanMessage = it.message ?: "Seal failed"
                             }
                             scanning = false
+                        }
+                    },
+                    tertiaryAction = (if (item.favorite) "Unfav" else "Fav") to {
+                        scope.launch {
+                            app.container.library.setFavorite(item.id, !item.favorite)
                         }
                     },
                 )
@@ -344,17 +349,23 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                     Text(if (selectMode) "Done" else "Select")
                 }
             }
-            if (selectMode && selectedMediaIds.isNotEmpty()) {
+            if (selectMode) {
                 Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
                     TextButton(onClick = {
-                        scope.launch {
-                            selectedMediaIds.toList().forEach { mid ->
-                                app.container.library.removeFromPlaylist(sid, mid)
+                        selectedMediaIds.clear()
+                        entries.forEach { selectedMediaIds.add(it.mediaId) }
+                    }) { Text("Select all") }
+                    if (selectedMediaIds.isNotEmpty()) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                selectedMediaIds.toList().forEach { mid ->
+                                    app.container.library.removeFromPlaylist(sid, mid)
+                                }
+                                selectedMediaIds.clear()
                             }
-                            selectedMediaIds.clear()
-                        }
-                    }) { Text("Remove (${selectedMediaIds.size})") }
-                    TextButton(onClick = { selectedMediaIds.clear() }) { Text("Clear") }
+                        }) { Text("Remove (${selectedMediaIds.size})") }
+                        TextButton(onClick = { selectedMediaIds.clear() }) { Text("Clear") }
+                    }
                 }
             }
             val mediaById = media.associateBy { it.id }

@@ -137,6 +137,27 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             )
         }
 
+        Text("Browser data", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "History: ${settings.browserHistory.size} · Bookmarks: ${settings.browserBookmarks.size}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(space.xs)) {
+            TextButton(onClick = {
+                scope.launch {
+                    app.container.settings.patch { it.copy(browserHistory = emptyList()) }
+                    savedMsg = "History cleared"
+                }
+            }) { Text("Clear history") }
+            TextButton(onClick = {
+                scope.launch {
+                    app.container.settings.patch { it.copy(browserBookmarks = emptyList()) }
+                    savedMsg = "Bookmarks cleared"
+                }
+            }) { Text("Clear bookmarks") }
+        }
+
         Text("Playback defaults", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(space.xs)) {
             listOf(1f, 1.25f, 1.5f, 2f).forEach { r ->

@@ -16,6 +16,8 @@ class KestrielApp : Application() {
         container = DefaultAppContainer(this)
         createChannels()
         com.kestriel.download.DownloadResumeWorker.schedule(this)
+        // Never leave decrypted vault opens after process death.
+        runCatching { container.vault.wipeOrphanOpens() }
     }
 
     private fun createChannels() {

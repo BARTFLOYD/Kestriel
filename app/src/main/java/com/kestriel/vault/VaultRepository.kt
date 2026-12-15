@@ -104,6 +104,15 @@ class VaultRepository(
         }
     }
 
+    /** Best-effort wipe of any leftover plaintext under vault-open (process restart). */
+    fun wipeOrphanOpens() {
+        val dir = openDir()
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile) wipeAndDelete(f)
+        }
+        openPlainFiles.clear()
+    }
+
     fun lock() {
         sessionKey = null
         for (f in openPlainFiles) {
