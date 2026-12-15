@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
     private var playerController: PlayerController? = null
 
     /** Soft handoff: VIEW/SEND https → navigate to Browser once NavHost is ready. */
-    private val deepLinkRoutes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val deepLinkRoutes = MutableSharedFlow<Any>(extraBufferCapacity = 1)
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +87,6 @@ class MainActivity : ComponentActivity() {
             KestrielTheme(themeMode = settings.theme) {
                 val navController = rememberNavController()
                 val backStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = backStackEntry?.destination?.route
                 var moreOpen by remember { mutableStateOf(false) }
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 val space = MaterialTheme.spacing
@@ -95,19 +94,61 @@ class MainActivity : ComponentActivity() {
                 // Deep-link / share: jump to Browser (cold start + onNewIntent).
                 LaunchedEffect(navController) {
                     deepLinkRoutes.collect { route ->
-                        navController.navigate(route) {
-                            launchSingleTop = true
+                        when (route) {
+                            is KestrielRoutes.Browser -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                            is KestrielRoutes.Library -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                            is KestrielRoutes.Downloads -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                            is KestrielRoutes.Vault -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                            is KestrielRoutes.Playlists -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                            is KestrielRoutes.Settings -> navController.navigate(route) {
+                                launchSingleTop = true
+                            }
                         }
                     }
                 }
 
-                fun navigatePrimary(route: String) {
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+                fun navigatePrimary(route: Any) {
+                    when (route) {
+                        is KestrielRoutes.Library -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                        launchSingleTop = true
-                        restoreState = true
+                        is KestrielRoutes.Browser -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                        is KestrielRoutes.Downloads -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                        is KestrielRoutes.Vault -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                        is KestrielRoutes.Playlists -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                        is KestrielRoutes.Settings -> navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 }
 
@@ -124,14 +165,14 @@ class MainActivity : ComponentActivity() {
                         NavigationBar {
                             primary.forEach { (route, label, icon) ->
                                 NavigationBarItem(
-                                    selected = currentRoute == route,
+                                    selected = KestrielRoutes.matches(backStackEntry?.destination, route),
                                     onClick = { navigatePrimary(route) },
                                     icon = { Icon(icon, contentDescription = label) },
                                     label = { Text(label) },
                                 )
                             }
                             NavigationBarItem(
-                                selected = KestrielRoutes.isMore(currentRoute),
+                                selected = KestrielRoutes.isMore(backStackEntry?.destination),
                                 onClick = { moreOpen = true },
                                 icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
                                 label = { Text("More") },
@@ -146,22 +187,22 @@ class MainActivity : ComponentActivity() {
                             .padding(padding)
                             .fillMaxSize(),
                     ) {
-                        composable(KestrielRoutes.Library) {
+                        composable<KestrielRoutes.Library> {
                             LibraryScreen(Modifier.fillMaxSize(), controller)
                         }
-                        composable(KestrielRoutes.Browser) {
+                        composable<KestrielRoutes.Browser> {
                             BrowserScreen(Modifier.fillMaxSize())
                         }
-                        composable(KestrielRoutes.Downloads) {
+                        composable<KestrielRoutes.Downloads> {
                             DownloadsScreen(Modifier.fillMaxSize())
                         }
-                        composable(KestrielRoutes.Vault) {
+                        composable<KestrielRoutes.Vault> {
                             VaultScreen(Modifier.fillMaxSize(), controller)
                         }
-                        composable(KestrielRoutes.Playlists) {
+                        composable<KestrielRoutes.Playlists> {
                             PlaylistsScreen(Modifier.fillMaxSize())
                         }
-                        composable(KestrielRoutes.Settings) {
+                        composable<KestrielRoutes.Settings> {
                             SettingsScreen(Modifier.fillMaxSize())
                         }
                     }
@@ -181,7 +222,10 @@ class MainActivity : ComponentActivity() {
                             MoreRow(
                                 icon = Icons.Default.Folder,
                                 label = "Playlists",
-                                selected = currentRoute == KestrielRoutes.Playlists,
+                                selected = KestrielRoutes.matches(
+                                    backStackEntry?.destination,
+                                    KestrielRoutes.Playlists,
+                                ),
                                 onClick = {
                                     navigatePrimary(KestrielRoutes.Playlists)
                                     moreOpen = false
@@ -190,7 +234,10 @@ class MainActivity : ComponentActivity() {
                             MoreRow(
                                 icon = Icons.Default.Settings,
                                 label = "Settings",
-                                selected = currentRoute == KestrielRoutes.Settings,
+                                selected = KestrielRoutes.matches(
+                                    backStackEntry?.destination,
+                                    KestrielRoutes.Settings,
+                                ),
                                 onClick = {
                                     navigatePrimary(KestrielRoutes.Settings)
                                     moreOpen = false

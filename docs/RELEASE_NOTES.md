@@ -33,7 +33,7 @@
 
 ### App shell
 - Theme system / dark-light-system, Fraunces + Source Sans 3
-- 4-tab + More via **Navigation Compose NavHost** (save/restore state), spacing tokens, tablet-first CI APK
+- 4-tab + More via **NavHost + Kotlin Serialization routes** (`@Serializable data object`), save/restore state, tablet-first CI APK
 - Settings About (version), GPL-3.0
 
 ## Still thin / next
