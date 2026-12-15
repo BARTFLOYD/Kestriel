@@ -6,7 +6,7 @@
 - Import file, recursive SAF scan, MediaStore + runtime permissions
 - Search box, favorites filter, sort name/added, Fav/Unfav, Seal to vault
 - Human-readable sizes; Library/Vault/Downloads use LazyColumn where listed
-- Screens split: LibraryScreen / PlaylistsScreen / VaultScreen / DownloadsScreen modules
+- UI modules: screens per file; Theme→Color/Typography/Spacing; shell→KestrielAppShell; Room entities/DAOs per type; PlayerUiState; AppSettings; BrowserTab
 - UI filters rememberSaveable (search, favorites, download status, playlist selection)
 
 ### Player

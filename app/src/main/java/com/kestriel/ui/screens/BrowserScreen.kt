@@ -56,12 +56,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class BrowserTab(
-    val id: Int,
-    val title: String = "New tab",
-    val url: String = "about:blank",
-    val progress: Int = 0,
-)
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
