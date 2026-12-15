@@ -29,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ fun PlayerChrome(
 ) {
     val state by controller.state.collectAsState()
     val space = MaterialTheme.spacing
+    var showAdvanced by remember { mutableStateOf(false) }
     // Keep position/duration fresh while playing (slider).
     LaunchedEffect(controller) {
         while (true) {
@@ -158,40 +162,48 @@ fun PlayerChrome(
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { controller.cycleResizeMode() }) {
-                    val label = when (state.resizeMode) {
-                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Aspect zoom"
-                        AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Aspect fill"
-                        else -> "Aspect fit"
-                    }
-                    Icon(Icons.Default.AspectRatio, contentDescription = label)
-                }
-                IconButton(
-                    onClick = { controller.cycleAudioTrack() },
-                    enabled = state.audioTracks.size > 1,
+            TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                Text(
+                    if (showAdvanced) "Less" else "More",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            if (showAdvanced) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Default.Audiotrack,
-                        contentDescription = "Cycle audio track",
-                    )
-                }
-                IconButton(onClick = { controller.cycleTextTrack() }) {
-                    Icon(
-                        Icons.Default.ClosedCaption,
-                        contentDescription = "Cycle subtitles",
-                    )
-                }
-                if (onPip != null) {
-                    IconButton(onClick = onPip) {
+                    IconButton(onClick = { controller.cycleResizeMode() }) {
+                        val label = when (state.resizeMode) {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Aspect zoom"
+                            AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Aspect fill"
+                            else -> "Aspect fit"
+                        }
+                        Icon(Icons.Default.AspectRatio, contentDescription = label)
+                    }
+                    IconButton(
+                        onClick = { controller.cycleAudioTrack() },
+                        enabled = state.audioTracks.size > 1,
+                    ) {
                         Icon(
-                            Icons.Default.PictureInPictureAlt,
-                            contentDescription = "Picture in picture",
+                            Icons.Default.Audiotrack,
+                            contentDescription = "Cycle audio track",
                         )
+                    }
+                    IconButton(onClick = { controller.cycleTextTrack() }) {
+                        Icon(
+                            Icons.Default.ClosedCaption,
+                            contentDescription = "Cycle subtitles",
+                        )
+                    }
+                    if (onPip != null) {
+                        IconButton(onClick = onPip) {
+                            Icon(
+                                Icons.Default.PictureInPictureAlt,
+                                contentDescription = "Picture in picture",
+                            )
+                        }
                     }
                 }
             }

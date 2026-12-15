@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,14 +164,17 @@ fun LibraryScreen(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Button(onClick = { picker.launch(arrayOf("audio/*", "video/*", "*/*")) }) {
-                Text("Import file")
+                Text("Import", style = MaterialTheme.typography.labelLarge)
             }
-            Button(onClick = { treePicker.launch(null) }, enabled = !scanning) {
-                Text("Scan folder")
+            TextButton(onClick = { treePicker.launch(null) }, enabled = !scanning) {
+                Text("Folder", style = MaterialTheme.typography.labelLarge)
             }
-            Button(
+            TextButton(
                 onClick = {
                     val perms = if (android.os.Build.VERSION.SDK_INT >= 33) {
                         arrayOf(
@@ -184,7 +188,7 @@ fun LibraryScreen(
                 },
                 enabled = !scanning,
             ) {
-                Text("MediaStore")
+                Text("Device", style = MaterialTheme.typography.labelLarge)
             }
         }
         if (scanning) {

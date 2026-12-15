@@ -192,26 +192,12 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     webViewRef?.loadUrl(target)
                     scope.launch { app.container.settings.pushBrowserHistory(target) }
                 },
-            ) { Text("Go") }
+            ) { Text("Go", style = MaterialTheme.typography.labelLarge) }
             TextButton(onClick = { showHistory = !showHistory }) {
-                Text(if (showHistory) "Hide history" else "History")
-            }
-            TextButton(onClick = {
-                val page = webViewRef?.url ?: address
-                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("url", page))
-                status = "Copied"
-            }) { Text("Copy") }
-            TextButton(
-                onClick = {
-                    val page = webViewRef?.url ?: address
-                    scope.launch { app.container.settings.toggleBrowserBookmark(page) }
-                },
-            ) {
-                val page = webViewRef?.url ?: address
-                val marked = page in appSettings.browserBookmarks
-                Text(if (marked) "Unstar" else "Star")
+                Text(
+                    if (showHistory) "Close" else "Bookmarks",
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
         if (showHistory) {
@@ -219,7 +205,28 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MaterialTheme.spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                    TextButton(onClick = {
+                        val page = webViewRef?.url ?: address
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("url", page))
+                        status = "Copied"
+                    }) { Text("Copy link", style = MaterialTheme.typography.labelLarge) }
+                    TextButton(onClick = {
+                        val page = webViewRef?.url ?: address
+                        scope.launch { app.container.settings.toggleBrowserBookmark(page) }
+                    }) {
+                        val page = webViewRef?.url ?: address
+                        val marked = page in appSettings.browserBookmarks
+                        Text(
+                            if (marked) "Remove bookmark" else "Bookmark",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
                 Text("Bookmarks", style = MaterialTheme.typography.titleSmall)
                 if (appSettings.browserBookmarks.isEmpty()) {
                     Text("No bookmarks", color = MaterialTheme.colorScheme.onSurfaceVariant)

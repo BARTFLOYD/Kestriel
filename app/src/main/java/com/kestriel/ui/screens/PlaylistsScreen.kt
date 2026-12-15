@@ -163,16 +163,16 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                                 onClick = {
                                     scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
                                 },
-                            ) { Text("Up") }
+                            ) { Text("↑", style = MaterialTheme.typography.labelLarge) }
                             TextButton(
                                 enabled = index < entries.lastIndex,
                                 onClick = {
                                     scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
                                 },
-                            ) { Text("Down") }
+                            ) { Text("↓", style = MaterialTheme.typography.labelLarge) }
                             TextButton(onClick = {
                                 scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
-                            }) { Text("Remove") }
+                            }) { Text("Remove", style = MaterialTheme.typography.labelLarge) }
                         }
                     }
                 }
