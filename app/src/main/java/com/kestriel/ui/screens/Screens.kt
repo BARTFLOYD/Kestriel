@@ -656,7 +656,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
         if (tasks.isEmpty()) {
             Text("Queue empty. Paste an https URL to download into library or vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (shownTasks.isEmpty()) {
-            Text("No tasks in filter "$statusFilter".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             shownTasks.forEach { task ->
                 val total = task.bytesTotal
