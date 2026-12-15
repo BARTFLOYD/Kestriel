@@ -86,4 +86,7 @@ interface TaskDao {
 
     @Query("SELECT * FROM download_tasks WHERE status IN ('waiting','downloading','processing','paused')")
     suspend fun active(): List<TaskEntity>
+
+    @Query("DELETE FROM download_tasks WHERE status IN (:statuses)")
+    suspend fun deleteByStatuses(statuses: List<String>)
 }
