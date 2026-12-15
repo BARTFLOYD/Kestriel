@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,9 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +42,7 @@ import com.kestriel.data.db.MediaEntity
 import com.kestriel.library.MediaScanner
 import com.kestriel.player.PlayerController
 import com.kestriel.util.Format
+import com.kestriel.ui.components.EmptyHint
 import com.kestriel.ui.components.MediaListRow
 import com.kestriel.ui.components.PlayerChrome
 import com.kestriel.ui.theme.spacing
@@ -423,50 +424,53 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                 }
             }
             val mediaById = media.associateBy { it.id }
-            entries.forEachIndexed { index, entry ->
-                val item = mediaById[entry.mediaId]
-                val checked = entry.mediaId in selectedMediaIds
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (selectMode) {
-                                if (checked) selectedMediaIds.remove(entry.mediaId)
-                                else selectedMediaIds.add(entry.mediaId)
-                            }
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (selectMode) {
-                        androidx.compose.material3.Checkbox(
-                            checked = checked,
-                            onCheckedChange = { on ->
-                                if (on) selectedMediaIds.add(entry.mediaId)
-                                else selectedMediaIds.remove(entry.mediaId)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                items(entries.size, key = { entries[it].rowId }) { index ->
+                    val entry = entries[index]
+                    val item = mediaById[entry.mediaId]
+                    val checked = entry.mediaId in selectedMediaIds
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (selectMode) {
+                                    if (checked) selectedMediaIds.remove(entry.mediaId)
+                                    else selectedMediaIds.add(entry.mediaId)
+                                }
                             },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (selectMode) {
+                            androidx.compose.material3.Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    if (on) selectedMediaIds.add(entry.mediaId)
+                                    else selectedMediaIds.remove(entry.mediaId)
+                                },
+                            )
+                        }
+                        Text(
+                            item?.name ?: entry.mediaId,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                    Text(
-                        item?.name ?: entry.mediaId,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!selectMode) {
-                        TextButton(
-                            enabled = index > 0,
-                            onClick = {
-                                scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
-                            },
-                        ) { Text("Up") }
-                        TextButton(
-                            enabled = index < entries.lastIndex,
-                            onClick = {
-                                scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
-                            },
-                        ) { Text("Down") }
-                        TextButton(onClick = {
-                            scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
-                        }) { Text("Remove") }
+                        if (!selectMode) {
+                            TextButton(
+                                enabled = index > 0,
+                                onClick = {
+                                    scope.launch { app.container.library.reorderPlaylist(sid, index, index - 1) }
+                                },
+                            ) { Text("Up") }
+                            TextButton(
+                                enabled = index < entries.lastIndex,
+                                onClick = {
+                                    scope.launch { app.container.library.reorderPlaylist(sid, index, index + 1) }
+                                },
+                            ) { Text("Down") }
+                            TextButton(onClick = {
+                                scope.launch { app.container.library.removeFromPlaylist(sid, entry.mediaId) }
+                            }) { Text("Remove") }
+                        }
                     }
                 }
             }
@@ -671,7 +675,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
         }) { Text("Enqueue") }
         val shownTasks = tasks.filter { statusFilter == "all" || it.status == statusFilter }
         if (tasks.isEmpty()) {
-            Text("Queue empty. Paste an https URL to download into library or vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyHint("Queue empty. Paste an https URL to download into library or vault.")
         } else if (shownTasks.isEmpty()) {
             Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {

@@ -140,6 +140,19 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             )
         }
 
+        Text("Download destination", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(space.xs)) {
+            listOf("library", "vault").forEach { dest ->
+                FilterChip(
+                    selected = settings.destination == dest,
+                    onClick = {
+                        scope.launch { app.container.settings.patch { it.copy(destination = dest) } }
+                    },
+                    label = { Text(dest) },
+                )
+            }
+        }
+
         Text("Browser data", style = MaterialTheme.typography.titleMedium)
         Text(
             "History: ${settings.browserHistory.size} · Bookmarks: ${settings.browserBookmarks.size}",
