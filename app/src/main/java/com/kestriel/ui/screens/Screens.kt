@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -193,12 +194,6 @@ fun LibraryScreen(
                 Text("MediaStore")
             }
         }
-        Text(
-            if (media.isEmpty()) "No items yet. Import or download into the library."
-            else "${visibleMedia.size} shown · ${media.size} total",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (scanning) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -215,19 +210,58 @@ fun LibraryScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        val libSettings by app.container.settings.settings.collectAsState(
+            initial = com.kestriel.data.settings.AppSettings(),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
             FilterChip(
                 selected = favoritesOnly,
                 onClick = { favoritesOnly = !favoritesOnly },
                 label = { Text("Favorites") },
             )
+            FilterChip(
+                selected = libSettings.sortKey == "name",
+                onClick = {
+                    scope.launch {
+                        app.container.settings.patch {
+                            it.copy(sortKey = if (it.sortKey == "name") "added" else "name")
+                        }
+                    }
+                },
+                label = { Text(if (libSettings.sortKey == "name") "Sort: name" else "Sort: added") },
+            )
+            FilterChip(
+                selected = libSettings.sortDir == "asc",
+                onClick = {
+                    scope.launch {
+                        app.container.settings.patch {
+                            it.copy(sortDir = if (it.sortDir == "asc") "desc" else "asc")
+                        }
+                    }
+                },
+                label = { Text(if (libSettings.sortDir == "asc") "Asc" else "Desc") },
+            )
         }
-        val visibleMedia = media.filter { item ->
-            val q = query.trim()
-            val matchQ = q.isEmpty() || item.name.contains(q, ignoreCase = true)
-            val matchFav = !favoritesOnly || item.favorite
-            matchQ && matchFav
-        }
+        val visibleMedia = media
+            .filter { item ->
+                val q = query.trim()
+                val matchQ = q.isEmpty() || item.name.contains(q, ignoreCase = true)
+                val matchFav = !favoritesOnly || item.favorite
+                matchQ && matchFav
+            }
+            .let { list ->
+                val sorted = when (libSettings.sortKey) {
+                    "name" -> list.sortedBy { it.name.lowercase() }
+                    else -> list.sortedBy { it.addedAt }
+                }
+                if (libSettings.sortDir == "asc") sorted else sorted.reversed()
+            }
+        Text(
+            if (media.isEmpty()) "No items yet. Import or download into the library."
+            else "${visibleMedia.size} shown · ${media.size} total",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         PlayerChrome(
             controller = playerController,
             onPip = {
@@ -309,6 +343,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
     val entries by entryFlow.collectAsState(initial = emptyList())
     var selectMode by remember { mutableStateOf(false) }
     val selectedMediaIds = remember { mutableStateListOf<String>() }
+    var pendingDeletePlaylist by remember { mutableStateOf<String?>(null) }
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Playlists", style = MaterialTheme.typography.headlineMedium)
@@ -348,14 +383,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                                 selectedMediaIds.clear()
                             },
                     )
-                    TextButton(onClick = {
-                        scope.launch { app.container.library.deletePlaylist(pl.id) }
-                        if (selectedId == pl.id) {
-                            selectedId = null
-                            selectMode = false
-                            selectedMediaIds.clear()
-                        }
-                    }) { Text("Delete") }
+                    TextButton(onClick = { pendingDeletePlaylist = pl.id }) { Text("Delete") }
                 }
             }
         }
@@ -573,12 +601,22 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("all") }
 
     Column(modifier.padding(MaterialTheme.spacing.screen), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
         Text("Downloads", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = {
             scope.launch { app.container.downloads.clearTerminal() }
         }) { Text("Clear finished") }
+        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+            listOf("all", "downloading", "paused", "completed", "failed").forEach { s ->
+                FilterChip(
+                    selected = statusFilter == s,
+                    onClick = { statusFilter = s },
+                    label = { Text(s) },
+                )
+            }
+        }
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
@@ -614,10 +652,13 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
             url = ""
             filename = ""
         }) { Text("Enqueue") }
+        val shownTasks = tasks.filter { statusFilter == "all" || it.status == statusFilter }
         if (tasks.isEmpty()) {
             Text("Queue empty. Paste an https URL to download into library or vault.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (shownTasks.isEmpty()) {
+            Text("No tasks in filter "$statusFilter".", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            tasks.forEach { task ->
+            shownTasks.forEach { task ->
                 val total = task.bytesTotal
                 val progress = if (total != null && total > 0) {
                     (task.bytesDone.toFloat() / total.toFloat()).coerceIn(0f, 1f)

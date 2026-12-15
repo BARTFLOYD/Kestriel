@@ -2,6 +2,7 @@ package com.kestriel.ui
 
 import android.app.PictureInPictureParams
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -52,6 +53,8 @@ import com.kestriel.ui.screens.SettingsScreen
 import com.kestriel.ui.screens.VaultScreen
 import com.kestriel.ui.theme.KestrielTheme
 import com.kestriel.ui.theme.spacing
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 /**
  * Primary nav: Library, Browser, Downloads, Vault (4).
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val controller = PlayerController(this)
         playerController = controller
+        handleIncomingIntent(intent)
         setContent {
             val app = LocalContext.current.applicationContext as KestrielApp
             val settings by app.container.settings.settings.collectAsState(
@@ -147,6 +151,39 @@ class MainActivity : ComponentActivity() {
                                     moreOpen = false
                                 },
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val app = application as? com.kestriel.KestrielApp ?: return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val url = intent.dataString ?: return
+                if (url.startsWith("https://")) {
+                    // Stash for browser tab — Settings DataStore history as soft handoff
+                    // User opens Browser; URL also pushed to history.
+                    kotlinx.coroutines.MainScope().launch {
+                        app.container.settings.pushBrowserHistory(url)
+                    }
+                }
+            }
+            Intent.ACTION_SEND -> {
+                if (intent.type == "text/plain") {
+                    val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                    if (text.startsWith("https://")) {
+                        kotlinx.coroutines.MainScope().launch {
+                            app.container.settings.pushBrowserHistory(text)
                         }
                     }
                 }

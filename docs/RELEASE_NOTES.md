@@ -4,7 +4,7 @@
 
 ### Library
 - Import file, recursive SAF scan, MediaStore + runtime permissions
-- Search box, favorites filter, Fav/Unfav, Seal to vault
+- Search box, favorites filter, sort name/added, Fav/Unfav, Seal to vault
 - Human-readable sizes
 
 ### Player
@@ -13,7 +13,7 @@
 - Resume position memory
 
 ### Downloads
-- Queue pause/resume/cancel, Range, concurrency 2
+- Queue pause/resume/cancel, status filter chips, Range, concurrency 2
 - Clear finished tasks, human sizes, WorkManager resume
 - SSRF policy + confirm-before-enqueue
 

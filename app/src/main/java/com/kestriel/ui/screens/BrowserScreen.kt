@@ -202,6 +202,13 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             TextButton(onClick = { showHistory = !showHistory }) {
                 Text(if (showHistory) "Hide history" else "History")
             }
+            TextButton(onClick = {
+                val page = webViewRef?.url ?: address
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("url", page))
+                status = "Copied"
+            }) { Text("Copy") }
             TextButton(
                 onClick = {
                     val page = webViewRef?.url ?: address
