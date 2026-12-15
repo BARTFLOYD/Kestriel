@@ -6,6 +6,7 @@
 - Import file, recursive SAF scan, MediaStore + runtime permissions
 - Search box, favorites filter, sort name/added, Fav/Unfav, Seal to vault
 - Human-readable sizes; Library/Vault/Downloads use LazyColumn where listed
+- Screens split: LibraryScreen / PlaylistsScreen / VaultScreen / DownloadsScreen modules
 - UI filters rememberSaveable (search, favorites, download status, playlist selection)
 
 ### Player
