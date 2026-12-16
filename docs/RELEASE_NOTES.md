@@ -18,13 +18,17 @@
 - Queue pause/resume/cancel, status filter chips, Range, concurrency 2
 - Clear finished tasks, human sizes, WorkManager resume
 - SSRF policy + confirm-before-enqueue
+- Destination library or vault (sealBytes on complete when unlocked)
 
 ### Cobalt
 - Self-hosted base, encrypted API key, multi-quality picker
 
 ### Vault
-- KST2 AES-GCM, PBKDF2 600k (+ upgrade on unlock)
-- memfd FD play (API 30+), frame-by-frame openSealFromFile
+- KST2 AES-GCM with per-file nonce, AAD-bound frames (role + chunk index), trailer media-count
+- PBKDF2 600k (auto-upgrade on unlock for legacy meta)
+- Playback: memfd FD (API 30+) — no durable plaintext file; pre-30 uses random name under filesDir/vault-open
+- wipeOrphanOpens() on Application.onCreate; lock() zero-wipes tracked opens
+- sealBytes streams (no cacheDir plaintext); openSealFromFile frame-by-frame
 - Wipe orphans on start; delete sealed items
 
 ### Playlists
@@ -38,15 +42,40 @@
 - 4-tab + More via **NavHost + Kotlin Serialization routes** (`@Serializable data object`), save/restore state, tablet-first CI APK
 - Settings About (version), GPL-3.0
 
+### Architecture & quality bar
+- DownloadCoordinator is the single applyQueue gate (DownloadMachine pure rules)
+- Domain packages; pure Kotlin unit-tested on JVM (machine, UrlSafety, Cobalt, Library sort/filter, VaultCrypto, routes)
+- GitHub Actions: unit tests + assembleDebug (sideload APK artifact) + optional release
+
 ## Still thin / next
 
-- Drag-and-drop playlist reorder
-- True progressive decrypt DataSource (play while decrypting)
+- Drag-and-drop playlist reorder (list reorder exists; gesture DnD still thin)
+- True progressive decrypt DataSource (play while decrypting — currently full open to memfd/temp then play)
 - Optional Rust/JNI seal path
+- Instrumentation / device smoke tests (playback, SAF, permissions, PiP)
 
-## Security notes
+## Security notes (verified 2026-12-16)
 
-- Non-public download destinations rejected
+- Non-public download destinations rejected (UrlSafety)
 - Cobalt key in EncryptedSharedPreferences
-- KST2 only; KST1 rejected
-- Opens: memfd or wiped vault-open
+- KST2 only; KST1 rejected closed
+- Opens: memfd (API 30+) or wiped vault-open (tracked + orphan wipe)
+- allowBackup=false, usesCleartextTraffic=false, network_security_config
+- Password CharArray wiped after derive/unlock/create
+- Residual (accepted for v1):
+  - Pre-API-30: temporary plaintext under filesDir/vault-open while unlocked (wiped on lock / process start)
+  - No progressive decrypt → large vault items materialize fully before play
+  - Debug builds remain inspectable via adb/run-as (by design)
+
+## Ship checklist (v1.0.0)
+
+1. [ ] Push local main (currently 1 commit ahead: `0c941dd` UUID import fix)
+2. [ ] GitHub Actions green (`:app:testDebugUnitTest` + `:app:assembleDebug`)
+3. [ ] Tablet smoke: library play, vault unlock + play, download→library, download→vault (unlocked), SAF scan, browser grab, playlist multi-select, PiP
+4. [ ] Tag `v1.0.0` (triggers release assets via workflow)
+
+## Known process notes
+
+- Author workflow is tablet-first / web-AI / CI APK (see DEV_WORKFLOW.md)
+- Prefer small patches; Screens / UI modules are high-risk for import breakage
+- CI is the compile gate — do not stack large untested batches
