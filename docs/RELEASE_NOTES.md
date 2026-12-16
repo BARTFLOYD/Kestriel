@@ -69,10 +69,10 @@
 
 ## Ship checklist (v1.0.0)
 
-1. [ ] Push local main (currently 1 commit ahead: `0c941dd` UUID import fix)
-2. [ ] GitHub Actions green (`:app:testDebugUnitTest` + `:app:assembleDebug`)
-3. [ ] Tablet smoke: library play, vault unlock + play, download→library, download→vault (unlocked), SAF scan, browser grab, playlist multi-select, PiP
-4. [ ] Tag `v1.0.0` (triggers release assets via workflow)
+1. [x] Push local main (`b66df7c` RELEASE_NOTES + prior UUID fix)
+2. [x] GitHub Actions green (run #54 Success — unit tests + assembleDebug, APK artifact 37.4 MB)
+3. [ ] Tablet smoke — ดู `docs/SMOKE_CHECKLIST.md`
+4. [ ] Tag `v1.0.0` (triggers GitHub Release + APK assets)
 
 ## Known process notes
 
