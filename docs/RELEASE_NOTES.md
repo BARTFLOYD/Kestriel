@@ -8,6 +8,10 @@
 - Human-readable sizes; Library/Vault/Downloads use LazyColumn where listed
 - UI modules: screens per file; Theme→Color/Typography/Spacing; shell→KestrielAppShell; Room entities/DAOs per type; PlayerUiState; AppSettings; BrowserTab
 - UI filters rememberSaveable (search, favorites, download status, playlist selection)
+- Offline MediaProbe: duration + JPEG thumbnails + extras JSON (width/height/bitrate) after scan/import/download
+- Room v2: media_items.thumbnailPath + extras; download_tasks.etag + lastModified
+- observeRecent() for last-played list
+- Library Recent section + thumbnails in MediaListRow; player chrome shows resolution / HDR / track counts from probe
 
 ### Player
 - Media3 transport, seek slider, ±10s, speed, mute, repeat, shuffle
@@ -19,6 +23,8 @@
 - Clear finished tasks, human sizes, WorkManager resume
 - SSRF policy + confirm-before-enqueue
 - Destination library or vault (sealBytes on complete when unlocked)
+- ETag / Last-Modified captured; If-Range on resume when available (stronger partial resume)
+- Multi-connection Range downloads (up to 4) when Accept-Ranges + size ≥ 4 MiB; connection offsets table for resume
 
 ### Cobalt
 - Self-hosted base, encrypted API key, multi-quality picker

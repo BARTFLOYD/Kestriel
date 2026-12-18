@@ -17,4 +17,11 @@ data class MediaEntity(
     val positionMs: Long,
     val favorite: Boolean,
     val source: String,
+    /** App-private absolute path to a generated JPEG thumbnail, or null. */
+    val thumbnailPath: String? = null,
+    /**
+     * Optional JSON bag for future metadata (resolution, codec, HDR flag, etc.)
+     * without a schema migration every time. Keep small and non-sensitive.
+     */
+    val extras: String? = null,
 )

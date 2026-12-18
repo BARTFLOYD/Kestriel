@@ -70,7 +70,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val downloads: DownloadRepository by lazy {
-        DownloadRepository(database.taskDao())
+        DownloadRepository(database.taskDao(), database.connectionDao())
     }
 
     override val cobalt: CobaltClient by lazy {

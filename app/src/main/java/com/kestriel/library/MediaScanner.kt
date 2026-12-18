@@ -85,6 +85,8 @@ object MediaScanner {
                         positionMs = 0,
                         favorite = false,
                         source = "saf",
+                        thumbnailPath = null,
+                        extras = null,
                     )
                 }
             }
@@ -155,6 +157,8 @@ object MediaScanner {
                     positionMs = 0,
                     favorite = false,
                     source = "mediastore",
+                    thumbnailPath = null,
+                    extras = null,
                 )
             }
         }

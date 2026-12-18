@@ -111,7 +111,14 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                     } else null
                     MediaListRow(
                         title = task.filename,
-                        meta = Format.bytes(task.bytesDone) + (total?.let { " / ${Format.bytes(it)}" } ?: "") + "  " + task.destination,
+                        meta = buildString {
+                            append(Format.bytes(task.bytesDone))
+                            total?.let { append(" / "); append(Format.bytes(it)) }
+                            append("  "); append(task.destination)
+                            if (task.connectionCount > 1) {
+                                append("  "); append(task.connectionCount); append(" conn")
+                            }
+                        },
                         progress = progress,
                         statusLabel = task.status,
                         primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },

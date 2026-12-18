@@ -10,6 +10,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import com.kestriel.library.MediaProbe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -263,7 +264,17 @@ class PlayerController(context: Context) {
                 }
             }
         }
-        _state.value = _state.value.copy(audioTracks = audio, textTracks = text)
+        val videoCount = tracks.groups.count { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
+        val prev = _state.value.probe
+        _state.value = _state.value.copy(
+            audioTracks = audio,
+            textTracks = text,
+            probe = prev.copy(
+                videoTrackCount = videoCount.coerceAtLeast(prev.videoTrackCount),
+                audioTrackCount = audio.size.coerceAtLeast(prev.audioTrackCount),
+                textTrackCount = text.size.coerceAtLeast(prev.textTrackCount),
+            ),
+        )
     }
 
     fun pollPosition() {
@@ -272,6 +283,25 @@ class PlayerController(context: Context) {
             durationMs = player.duration.coerceAtLeast(0),
             playing = player.isPlaying,
         )
+    }
+
+    /** Apply offline MediaProbe / extras snapshot into chrome state. */
+    fun applyProbe(info: MediaProbe.MediaInfo) {
+        _state.value = _state.value.copy(
+            probe = MediaProbeInfo(
+                width = info.width,
+                height = info.height,
+                hdr = info.hdr,
+                videoTrackCount = info.videoTrackCount,
+                audioTrackCount = info.audioTrackCount,
+                textTrackCount = info.textTrackCount,
+            ),
+            durationMs = if (info.durationMs > 0) info.durationMs else _state.value.durationMs,
+        )
+    }
+
+    fun applyProbeExtras(extrasJson: String?) {
+        applyProbe(MediaProbe.parseExtras(extrasJson))
     }
 
     fun release() {

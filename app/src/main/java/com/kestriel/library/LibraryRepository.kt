@@ -1,11 +1,14 @@
 package com.kestriel.library
 
+import android.content.Context
 import com.kestriel.data.db.MediaDao
 import com.kestriel.data.db.MediaEntity
 import com.kestriel.data.db.PlaylistDao
 import com.kestriel.data.db.PlaylistEntity
 import com.kestriel.data.db.PlaylistEntryEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class LibraryRepository(
@@ -13,7 +16,11 @@ class LibraryRepository(
     private val playlistDao: PlaylistDao,
 ) {
     fun observeMedia(): Flow<List<MediaEntity>> = mediaDao.observeAll()
+
+    fun observeRecent(limit: Int = 40): Flow<List<MediaEntity>> = mediaDao.observeRecent(limit)
+
     fun observePlaylists(): Flow<List<PlaylistEntity>> = playlistDao.observePlaylists()
+
     fun observePlaylistEntries(playlistId: String): Flow<List<PlaylistEntryEntity>> =
         playlistDao.observeEntries(playlistId)
 
@@ -41,6 +48,31 @@ class LibraryRepository(
             ),
         )
     }
+
+    /**
+     * Background enrich: duration + thumbnail + extras for items that still lack them.
+     * Bounded batch so a large library does not stall.
+     */
+    suspend fun probeMissing(context: Context, limit: Int = 12) = withContext(Dispatchers.IO) {
+        val batch = mediaDao.needsProbe(limit)
+        for (item in batch) {
+            val result = MediaProbe.probe(context, item)
+            val updated = MediaProbe.apply(item, result)
+            if (updated != item) {
+                mediaDao.update(updated)
+            }
+        }
+    }
+
+    /** Probe a single item (e.g. right after download or import). */
+    suspend fun probeAndUpdate(context: Context, id: String): MediaEntity? =
+        withContext(Dispatchers.IO) {
+            val row = mediaDao.get(id) ?: return@withContext null
+            val result = MediaProbe.probe(context, row)
+            val updated = MediaProbe.apply(row, result)
+            if (updated != row) mediaDao.update(updated)
+            updated
+        }
 
     suspend fun createPlaylist(name: String): String {
         val id = UUID.randomUUID().toString()

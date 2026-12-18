@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.kestriel.KestrielApp
 import com.kestriel.data.db.MediaEntity
@@ -50,6 +51,7 @@ fun LibraryScreen(
 ) {
     val app = LocalContext.current.applicationContext as KestrielApp
     val media by app.container.library.observeMedia().collectAsState(initial = emptyList())
+    val recent by app.container.library.observeRecent(12).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
@@ -67,6 +69,7 @@ fun LibraryScreen(
                     val found = MediaScanner.scanMediaStore(context)
                     if (found.isNotEmpty()) {
                         app.container.library.upsertMediaAll(found)
+                        app.container.library.probeMissing(context, limit = 16)
                     }
                     scanMessage = if (found.isEmpty()) {
                         "No MediaStore media (or permission limited)"
@@ -110,9 +113,10 @@ fun LibraryScreen(
                 mime.startsWith("video") -> "video"
                 else -> "other"
             }
+            val mediaId = UUID.randomUUID().toString()
             app.container.library.upsertMedia(
                 MediaEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = mediaId,
                     name = name,
                     kind = kind,
                     mime = mime,
@@ -124,8 +128,11 @@ fun LibraryScreen(
                     positionMs = 0,
                     favorite = false,
                     source = "import",
+                    thumbnailPath = null,
+                    extras = null,
                 ),
             )
+            try { app.container.library.probeAndUpdate(context, mediaId) } catch (_: Exception) { }
         }
     }
 
@@ -150,6 +157,8 @@ fun LibraryScreen(
                         val found = MediaScanner.scanSafTree(context, treeUri)
                         if (found.isNotEmpty()) {
                             app.container.library.upsertMediaAll(found)
+                            // Duration + thumbs for a bounded batch (rest on later probes).
+                            app.container.library.probeMissing(context, limit = 16)
                         }
                         found.size
                     }
@@ -268,6 +277,43 @@ fun LibraryScreen(
                 }
             },
         )
+        if (recent.isNotEmpty() && query.isBlank() && !favoritesOnly) {
+            Text(
+                "Recent",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+                recent.forEach { item ->
+                    MediaListRow(
+                        title = item.name,
+                        meta = buildString {
+                            append(item.kind)
+                            append("  ")
+                            append(Format.bytes(item.size))
+                            if (item.durationMs > 0) {
+                                append("  ")
+                                append(Format.durationMs(item.durationMs))
+                            }
+                        },
+                        thumbnailPath = item.thumbnailPath,
+                        kind = item.kind,
+                        onClick = {
+                            playerController.playUri(item.uri, item.name, item.positionMs)
+                            playerController.applyProbeExtras(item.extras)
+                            scope.launch {
+                                app.container.library.rememberPosition(
+                                    item.id,
+                                    item.positionMs,
+                                    item.durationMs,
+                                    System.currentTimeMillis(),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
         if (visibleMedia.isEmpty() && !scanning) {
             EmptyHint(
                 title = if (media.isEmpty()) "Nothing here yet" else "No matches",
@@ -283,10 +329,17 @@ fun LibraryScreen(
                         append(item.kind)
                         append("  ")
                         append(Format.bytes(item.size))
+                        if (item.durationMs > 0) {
+                            append("  ")
+                            append(Format.durationMs(item.durationMs))
+                        }
                         if (item.favorite) append("  Favorite")
                     },
+                    thumbnailPath = item.thumbnailPath,
+                    kind = item.kind,
                     onClick = {
                         playerController.playUri(item.uri, item.name, item.positionMs)
+                        playerController.applyProbeExtras(item.extras)
                         scope.launch {
                             app.container.library.rememberPosition(
                                 item.id,

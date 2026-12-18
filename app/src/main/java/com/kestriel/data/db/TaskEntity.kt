@@ -18,4 +18,10 @@ data class TaskEntity(
     val updatedAt: Long,
     val resolvedUrl: String?,
     val resumeSupported: Boolean?,
+    /** HTTP ETag when the server sent one — used for stronger resume validation. */
+    val etag: String? = null,
+    /** HTTP Last-Modified when present. */
+    val lastModified: String? = null,
+    /** Parallel range connections used (1 = single stream). */
+    val connectionCount: Int = 1,
 )

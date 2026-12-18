@@ -12,8 +12,9 @@ import androidx.room.RoomDatabase
         PlaylistEntryEntity::class,
         VaultEntity::class,
         TaskEntity::class,
+        ConnectionEntity::class,
     ],
-    version = 1,
+    version = 3,
     exportSchema = false,
 )
 abstract class KestrielDatabase : RoomDatabase() {
@@ -21,6 +22,7 @@ abstract class KestrielDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun vaultDao(): VaultDao
     abstract fun taskDao(): TaskDao
+    abstract fun connectionDao(): ConnectionDao
 
     companion object {
         @Volatile private var instance: KestrielDatabase? = null
@@ -31,7 +33,10 @@ abstract class KestrielDatabase : RoomDatabase() {
                     context.applicationContext,
                     KestrielDatabase::class.java,
                     "kestriel.db",
-                ).fallbackToDestructiveMigration().build().also { instance = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { instance = it }
             }
     }
 }

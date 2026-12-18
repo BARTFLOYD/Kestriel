@@ -96,7 +96,34 @@ fun PlayerChrome(
             }
 
             if (state.durationMs > 0) {
-                Slider(
+    
+            val probeLine = buildString {
+                state.probe.width?.let { w ->
+                    state.probe.height?.let { h -> append("${w}×${h}") }
+                }
+                if (state.probe.hdr) {
+                    if (isNotEmpty()) append(" · ")
+                    append("HDR")
+                }
+                val tracks = listOfNotNull(
+                    state.probe.videoTrackCount.takeIf { it > 0 }?.let { "${it}V" },
+                    state.probe.audioTrackCount.takeIf { it > 0 }?.let { "${it}A" },
+                    state.probe.textTrackCount.takeIf { it > 0 }?.let { "${it}T" },
+                )
+                if (tracks.isNotEmpty()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(tracks.joinToString(" "))
+                }
+            }
+            if (probeLine.isNotEmpty()) {
+                Text(
+                    probeLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Slider(
                     value = state.positionMs.coerceIn(0, state.durationMs).toFloat(),
                     onValueChange = { controller.seek(it.toLong()) },
                     valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),

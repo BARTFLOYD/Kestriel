@@ -1,11 +1,16 @@
 package com.kestriel.download
 
+import com.kestriel.data.db.ConnectionDao
+import com.kestriel.data.db.ConnectionEntity
 import com.kestriel.data.db.TaskDao
 import com.kestriel.data.db.TaskEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
-class DownloadRepository(private val taskDao: TaskDao) {
+class DownloadRepository(
+    private val taskDao: TaskDao,
+    private val connectionDao: ConnectionDao? = null,
+) {
     fun observe(): Flow<List<TaskEntity>> = taskDao.observeAll()
 
     suspend fun enqueue(
@@ -21,7 +26,11 @@ class DownloadRepository(private val taskDao: TaskDao) {
                 id = it.id,
                 url = it.url,
                 filename = it.filename,
-                status = TaskStatus.valueOf(it.status.uppercase()),
+                status = try {
+                    TaskStatus.valueOf(it.status.uppercase())
+                } catch (_: IllegalArgumentException) {
+                    TaskStatus.FAILED
+                },
                 bytesDone = it.bytesDone,
                 bytesTotal = it.bytesTotal,
                 error = it.error,
@@ -45,6 +54,9 @@ class DownloadRepository(private val taskDao: TaskDao) {
             updatedAt = now,
             resolvedUrl = resolvedUrl,
             resumeSupported = null,
+            etag = null,
+            lastModified = null,
+            connectionCount = 1,
         )
         taskDao.upsert(entity)
         return entity
@@ -54,9 +66,24 @@ class DownloadRepository(private val taskDao: TaskDao) {
 
     suspend fun get(id: String) = taskDao.get(id)
 
-    suspend fun delete(id: String) = taskDao.delete(id)
+    suspend fun delete(id: String) {
+        connectionDao?.deleteForTask(id)
+        taskDao.delete(id)
+    }
 
     suspend fun clearTerminal() {
         taskDao.deleteByStatuses(listOf("completed", "failed", "cancelled"))
+    }
+
+    suspend fun connections(taskId: String): List<ConnectionEntity> =
+        connectionDao?.forTask(taskId) ?: emptyList()
+
+    suspend fun saveConnections(rows: List<ConnectionEntity>) {
+        if (rows.isEmpty()) return
+        connectionDao?.upsertAll(rows)
+    }
+
+    suspend fun clearConnections(taskId: String) {
+        connectionDao?.deleteForTask(taskId)
     }
 }

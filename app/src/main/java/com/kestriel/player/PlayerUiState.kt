@@ -10,6 +10,16 @@ data class TrackChoice(
     val selected: Boolean,
 )
 
+/** Lightweight probe snapshot shown in chrome (from MediaProbe extras or live tracks). */
+data class MediaProbeInfo(
+    val width: Int? = null,
+    val height: Int? = null,
+    val hdr: Boolean = false,
+    val videoTrackCount: Int = 0,
+    val audioTrackCount: Int = 0,
+    val textTrackCount: Int = 0,
+)
+
 data class PlayerUiState(
     val title: String = "",
     val playing: Boolean = false,
@@ -24,4 +34,5 @@ data class PlayerUiState(
     val resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     val audioTracks: List<TrackChoice> = emptyList(),
     val textTracks: List<TrackChoice> = emptyList(),
+    val probe: MediaProbeInfo = MediaProbeInfo(),
 )

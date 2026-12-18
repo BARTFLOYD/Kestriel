@@ -139,9 +139,15 @@ class DownloadCoordinator(
     private suspend fun execute(task: TaskEntity) {
         val partialDir = File(context.filesDir, "partials").also { it.mkdirs() }
         val partial = File(partialDir, task.id)
-        val engine = DownloadEngine(http) { updated ->
-            downloads.upsert(updated)
-        }
+        val engine = DownloadEngine(
+            http = http,
+            onProgress = { updated -> downloads.upsert(updated) },
+            onConnections = { rows ->
+                if (rows.isEmpty()) downloads.clearConnections(task.id)
+                else downloads.saveConnections(rows)
+            },
+            loadConnections = { id -> downloads.connections(id) },
+        )
 
         // promote already persisted PROCESSING; load fresh row and run.
         when (
@@ -153,6 +159,7 @@ class DownloadCoordinator(
             )
         ) {
             is DownloadEngine.Result.Completed -> {
+                downloads.clearConnections(task.id)
                 finalizeDestination(result.task, result.file)
                 cancelled.remove(task.id)
                 paused.remove(task.id)
@@ -211,22 +218,26 @@ class DownloadCoordinator(
                 if (dest.exists()) dest.delete()
                 file.copyTo(dest, overwrite = true)
                 file.delete()
-                library.upsertMedia(
-                    MediaEntity(
-                        id = UUID.randomUUID().toString(),
-                        name = dest.name,
-                        kind = guessKind(dest.name),
-                        mime = guessMime(dest.name),
-                        size = dest.length(),
-                        durationMs = 0,
-                        uri = dest.toURI().toString(),
-                        addedAt = System.currentTimeMillis(),
-                        lastPlayedAt = 0,
-                        positionMs = 0,
-                        favorite = false,
-                        source = task.source,
-                    ),
+                val mediaId = UUID.randomUUID().toString()
+                val media = MediaEntity(
+                    id = mediaId,
+                    name = dest.name,
+                    kind = guessKind(dest.name),
+                    mime = guessMime(dest.name),
+                    size = dest.length(),
+                    durationMs = 0,
+                    uri = dest.toURI().toString(),
+                    addedAt = System.currentTimeMillis(),
+                    lastPlayedAt = 0,
+                    positionMs = 0,
+                    favorite = false,
+                    source = task.source,
+                    thumbnailPath = null,
+                    extras = null,
                 )
+                library.upsertMedia(media)
+                // Enrich duration + thumbnail off the hot path.
+                try { library.probeAndUpdate(context, mediaId) } catch (_: Exception) { }
             }
         }
     }
