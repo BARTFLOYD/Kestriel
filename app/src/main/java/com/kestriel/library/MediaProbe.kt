@@ -97,9 +97,7 @@ object MediaProbe {
                 retriever.extractMetadata(25 /* METADATA_KEY_COLOR_TRANSFER */)
             }.getOrNull()
             val hdr = colorTransfer in setOf("6", "7") || // HLG / ST2084 often encoded as ints
-                (mime?.contains("dolby", true) == true) ||
-                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VARIANT_BITRATE) != null &&
-                    (width ?: 0) >= 3840)
+                (mime?.contains("dolby", true) == true)
 
             var thumbPath = entity?.thumbnailPath
             if (hasVideo && (thumbPath.isNullOrBlank() || !File(thumbPath!!).exists())) {
