@@ -20,37 +20,30 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Caches ~/.gradle/caches + wrapper; keep the Gradle daemon (do not pass --no-daemon).
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+          cache-cleanup: on-success
 
-      - name: Install Android SDK
-        run: |
-          set -euxo pipefail
-          SDK_ROOT="$HOME/android-sdk"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          rm -rf /tmp/cmdtools
-          unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
-          mkdir -p "$SDK_ROOT/cmdline-tools/latest"
-          cp -a /tmp/cmdtools/cmdline-tools/. "$SDK_ROOT/cmdline-tools/latest/"
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
-            "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+      # Cached Android SDK components (faster than sdkmanager every run).
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
-      - name: Unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
-
-      # Tablet-first: debug APK is the everyday sideload path (no keystore secrets).
-      - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      # One Gradle invocation → one configuration; build cache shared across tasks.
+      - name: Test + assemble debug
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: Assemble release APK
         continue-on-error: true
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Package artifacts
         run: |
