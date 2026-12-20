@@ -6,18 +6,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore("kestriel_settings")
 
-
 class SettingsRepository(private val context: Context) {
     private object Keys {
         val theme = stringPreferencesKey("theme")
-        val cobaltUrl = stringPreferencesKey("cobalt_url")
+        val color60 = stringPreferencesKey("color_60")
+        val color30 = stringPreferencesKey("color_30")
+        val color10 = stringPreferencesKey("color_10")
         val destination = stringPreferencesKey("destination")
         val sortKey = stringPreferencesKey("sort_key")
         val sortDir = stringPreferencesKey("sort_dir")
@@ -31,35 +30,12 @@ class SettingsRepository(private val context: Context) {
         val browserBookmarks = stringPreferencesKey("browser_bookmarks")
     }
 
-    private val secrets by lazy {
-        val master = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            "kestriel_secrets",
-            master,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
-
-    private fun readCobaltKey(): String = secrets.getString("cobalt_key", "") ?: ""
-
-    private fun writeCobaltKey(value: String) {
-        secrets.edit().putString("cobalt_key", value).apply()
-    }
-
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
-        // One-time migrate plaintext key out of DataStore if present.
-        val legacyKey = p[stringPreferencesKey("cobalt_key")]
-        if (!legacyKey.isNullOrEmpty() && readCobaltKey().isEmpty()) {
-            writeCobaltKey(legacyKey)
-        }
         AppSettings(
-            theme = p[Keys.theme] ?: "dark",
-            cobaltUrl = p[Keys.cobaltUrl] ?: "",
-            cobaltKey = readCobaltKey().ifEmpty { legacyKey.orEmpty() },
+            theme = p[Keys.theme] ?: "lambo",
+            color60 = p[Keys.color60] ?: "",
+            color30 = p[Keys.color30] ?: "",
+            color10 = p[Keys.color10] ?: "",
             destination = p[Keys.destination] ?: "library",
             sortKey = p[Keys.sortKey] ?: "added",
             sortDir = p[Keys.sortDir] ?: "desc",
@@ -77,9 +53,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun patch(transform: (AppSettings) -> AppSettings) {
         context.dataStore.edit { prefs ->
             val current = AppSettings(
-                theme = prefs[Keys.theme] ?: "dark",
-                cobaltUrl = prefs[Keys.cobaltUrl] ?: "",
-                cobaltKey = readCobaltKey(),
+                theme = prefs[Keys.theme] ?: "lambo",
+                color60 = prefs[Keys.color60] ?: "",
+                color30 = prefs[Keys.color30] ?: "",
+                color10 = prefs[Keys.color10] ?: "",
                 destination = prefs[Keys.destination] ?: "library",
                 sortKey = prefs[Keys.sortKey] ?: "added",
                 sortDir = prefs[Keys.sortDir] ?: "desc",
@@ -94,10 +71,9 @@ class SettingsRepository(private val context: Context) {
             )
             val next = transform(current)
             prefs[Keys.theme] = next.theme
-            prefs[Keys.cobaltUrl] = next.cobaltUrl
-            // Key only in EncryptedSharedPreferences; strip any legacy plaintext key.
-            prefs.remove(stringPreferencesKey("cobalt_key"))
-            writeCobaltKey(next.cobaltKey)
+            prefs[Keys.color60] = next.color60
+            prefs[Keys.color30] = next.color30
+            prefs[Keys.color10] = next.color10
             prefs[Keys.destination] = next.destination
             prefs[Keys.sortKey] = next.sortKey
             prefs[Keys.sortDir] = next.sortDir
@@ -109,9 +85,10 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.shuffle] = next.shuffle
             prefs[Keys.browserHistory] = next.browserHistory.take(30).joinToString("\n")
             prefs[Keys.browserBookmarks] = next.browserBookmarks.take(50).joinToString("\n")
+            prefs.remove(stringPreferencesKey("cobalt_url"))
+            prefs.remove(stringPreferencesKey("cobalt_key"))
         }
     }
-
 
     private fun parseHistory(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()

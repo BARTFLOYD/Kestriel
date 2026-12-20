@@ -289,7 +289,7 @@ class DownloadEngine(
         Result.Completed(completed, partialFile)
     }
 
-    private fun downloadRange(
+    private suspend fun downloadRange(
         url: String,
         taskId: String,
         range: ByteRange,
@@ -336,18 +336,15 @@ class DownloadEngine(
                         if (read < 0) break
                         raf.write(buffer, 0, read)
                         current += read
-                        // onChunk is suspend — run blocking via runBlocking not ideal; use progressive
-                        // accumulation and report via kotlinx - we're already on IO in async.
-                        kotlinx.coroutines.runBlocking {
-                            onChunk(range.index, current, read.toLong())
-                        }
+                        // Suspend progress callback — caller is async(Dispatchers.IO); no runBlocking.
+                        onChunk(range.index, current, read.toLong())
                     }
                 }
             } finally {
                 raf.close()
             }
         }
-        return if (current > range.endInclusive) RangeResult.Ok else RangeResult.Ok
+        return RangeResult.Ok
     }
 
     private suspend fun probeUrl(startUrl: String, isCancelled: () -> Boolean): Probe? {

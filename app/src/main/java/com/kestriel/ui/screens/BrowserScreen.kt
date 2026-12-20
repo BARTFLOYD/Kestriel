@@ -2,6 +2,7 @@ package com.kestriel.ui.screens
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -34,8 +35,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -49,13 +50,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kestriel.KestrielApp
+import com.kestriel.extract.ExtractChoice
+import com.kestriel.extract.ExtractResult
+import com.kestriel.extract.VideoSniffer
+import com.kestriel.net.UrlSafety
 import com.kestriel.ui.theme.spacing
-import com.kestriel.cobalt.CobaltResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -74,13 +77,20 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    // Cobalt media URL pending user confirm before enqueue (SSRF / transparency).
-    var pendingCobaltUrl by remember { mutableStateOf<String?>(null) }
-    var pendingCobaltName by remember { mutableStateOf("cobalt.bin") }
-    var pendingCobaltItems by remember { mutableStateOf<List<com.kestriel.cobalt.CobaltPickerItem>>(emptyList()) }
-    val appSettings by app.container.settings.settings.collectAsState(initial = com.kestriel.data.settings.AppSettings())
+
+    // Pending media confirm (extractor or sniffer) before enqueue.
+    var pendingMediaUrl by remember { mutableStateOf<String?>(null) }
+    var pendingMediaName by remember { mutableStateOf("media.bin") }
+    var pendingChoices by remember { mutableStateOf<List<ExtractChoice>>(emptyList()) }
+    var extractLoading by remember { mutableStateOf(false) }
+
+    val sniffer = remember { VideoSniffer() }
+    val sniffed = remember { mutableStateListOf<String>() }
+
+    val appSettings by app.container.settings.settings.collectAsState(
+        initial = com.kestriel.data.settings.AppSettings(),
+    )
     var showHistory by remember { mutableStateOf(false) }
-    var cobaltLoading by remember { mutableStateOf(false) }
 
     fun normalizeAddress(raw: String): String {
         val t = raw.trim()
@@ -94,61 +104,60 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
 
     fun currentTab(): BrowserTab = tabs.getOrNull(activeIndex) ?: tabs[0]
 
+    fun cookieHeaderFor(pageUrl: String): String? {
+        return runCatching {
+            CookieManager.getInstance().getCookie(pageUrl)?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     Column(modifier.fillMaxSize()) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = MaterialTheme.spacing.xs, vertical = MaterialTheme.spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
+                .padding(horizontal = MaterialTheme.spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEachIndexed { i, tab ->
+            tabs.forEachIndexed { index, tab ->
                 FilterChip(
-                    selected = i == activeIndex,
+                    selected = index == activeIndex,
                     onClick = {
-                        activeIndex = i
+                        activeIndex = index
                         address = tab.url
                         webViewRef?.loadUrl(tab.url)
                     },
-                    label = {
-                        Text(
-                            tab.title.take(18).ifBlank { "Tab ${tab.id}" },
-                            maxLines = 1,
-                        )
-                    },
+                    label = { Text(tab.title.take(18), maxLines = 1) },
                     trailingIcon = {
                         if (tabs.size > 1) {
                             IconButton(
                                 onClick = {
-                                    val closingActive = i == activeIndex
-                                    tabs.removeAt(i)
+                                    val closing = index == activeIndex
+                                    tabs.removeAt(index)
                                     if (tabs.isEmpty()) {
-                                        tabs.add(BrowserTab(id = nextId++, url = "about:blank"))
+                                        tabs.add(BrowserTab(id = nextId++, title = "Home", url = "https://www.google.com"))
                                         activeIndex = 0
-                                    } else if (closingActive) {
-                                        activeIndex = (i - 1).coerceAtLeast(0)
-                                    } else if (i < activeIndex) {
+                                    } else if (closing) {
+                                        activeIndex = index.coerceAtMost(tabs.lastIndex)
+                                    } else if (index < activeIndex) {
                                         activeIndex -= 1
                                     }
-                                    address = currentTab().url
-                                    webViewRef?.loadUrl(currentTab().url)
+                                    address = tabs[activeIndex].url
+                                    webViewRef?.loadUrl(tabs[activeIndex].url)
                                 },
+                                modifier = Modifier.size(20.dp),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close tab")
+                                Icon(Icons.Default.Close, contentDescription = "Close tab", modifier = Modifier.size(14.dp))
                             }
                         }
                     },
                 )
             }
-            IconButton(
-                onClick = {
-                    tabs.add(BrowserTab(id = nextId++, url = "about:blank", title = "New tab"))
-                    activeIndex = tabs.lastIndex
-                    address = "about:blank"
-                    webViewRef?.loadUrl("about:blank")
-                },
-            ) {
+            IconButton(onClick = {
+                tabs.add(BrowserTab(id = nextId++, title = "New", url = "https://www.google.com"))
+                activeIndex = tabs.lastIndex
+                address = tabs[activeIndex].url
+                webViewRef?.loadUrl(address)
+            }) {
                 Icon(Icons.Default.Add, contentDescription = "New tab")
             }
         }
@@ -163,15 +172,11 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             IconButton(
                 onClick = { webViewRef?.goBack() },
                 enabled = canGoBack,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             IconButton(
                 onClick = { webViewRef?.goForward() },
                 enabled = canGoForward,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
-            }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward") }
             IconButton(onClick = { webViewRef?.reload() }) {
                 Icon(Icons.Default.Refresh, contentDescription = "Reload")
             }
@@ -180,26 +185,98 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 onValueChange = { address = it },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
-                label = { Text("Address") },
+                textStyle = MaterialTheme.typography.bodyMedium,
             )
-            Button(
+            TextButton(
                 onClick = {
-                    val target = normalizeAddress(address)
-                    address = target
+                    val url = normalizeAddress(address)
+                    address = url
                     if (activeIndex in tabs.indices) {
-                        tabs[activeIndex] = tabs[activeIndex].copy(url = target)
+                        tabs[activeIndex] = tabs[activeIndex].copy(url = url)
                     }
-                    webViewRef?.loadUrl(target)
-                    scope.launch { app.container.settings.pushBrowserHistory(target) }
+                    sniffer.clear()
+                    sniffed.clear()
+                    webViewRef?.loadUrl(url)
+                    scope.launch { app.container.settings.pushBrowserHistory(url) }
                 },
-            ) { Text("Go", style = MaterialTheme.typography.labelLarge) }
+            ) { Text("Go") }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+        ) {
             TextButton(onClick = { showHistory = !showHistory }) {
-                Text(
-                    if (showHistory) "Close" else "Bookmarks",
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                Text(if (showHistory) "Hide" else "Bookmarks")
+            }
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        val pageUrl = webViewRef?.url ?: address
+                        val name = pageUrl.substringAfterLast('/').substringBefore('?')
+                            .ifBlank { "download.bin" }
+                        val dest = app.container.settings.settings.first().destination
+                            .ifBlank { "library" }
+                        app.container.coordinator.enqueueAndPump(
+                            url = pageUrl,
+                            filename = name,
+                            destination = dest,
+                            source = "browser-direct",
+                        )
+                        status = "Direct enqueue → $dest"
+                    }
+                },
+            ) {
+                Icon(Icons.Default.Download, contentDescription = "Download")
+                Text(" Direct")
+            }
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        val pageUrl = webViewRef?.url ?: address
+                        when (val gate = UrlSafety.checkMediaUrl(pageUrl, resolveDns = false)) {
+                            is UrlSafety.Check.Reject -> {
+                                status = "URL blocked: ${gate.reason}"
+                                return@launch
+                            }
+                            UrlSafety.Check.Ok -> Unit
+                        }
+                        extractLoading = true
+                        status = "Extracting with yt-dlp…"
+                        val cookies = cookieHeaderFor(pageUrl)
+                        val result = withContext(Dispatchers.IO) {
+                            app.container.extractor.extract(pageUrl, cookies)
+                        }
+                        extractLoading = false
+                        when (result) {
+                            is ExtractResult.Direct -> {
+                                pendingMediaUrl = result.url
+                                pendingMediaName = result.filename ?: "media.mp4"
+                                status = "Confirm media URL to enqueue"
+                            }
+                            is ExtractResult.Choices -> {
+                                pendingChoices = result.items
+                                status = "Pick a quality"
+                            }
+                            is ExtractResult.Error -> {
+                                status = "Extract failed: ${result.message}"
+                            }
+                        }
+                    }
+                },
+                enabled = !extractLoading,
+            ) {
+                if (extractLoading) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Download, contentDescription = "Extract")
+                }
+                Text(" Extract")
             }
         }
+
         if (showHistory) {
             Column(
                 Modifier
@@ -238,6 +315,8 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                 if (activeIndex in tabs.indices) {
                                     tabs[activeIndex] = tabs[activeIndex].copy(url = bm)
                                 }
+                                sniffer.clear()
+                                sniffed.clear()
                                 webViewRef?.loadUrl(bm)
                             },
                         ) { Text(bm, maxLines = 1, style = MaterialTheme.typography.bodyMedium) }
@@ -254,6 +333,8 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                 if (activeIndex in tabs.indices) {
                                     tabs[activeIndex] = tabs[activeIndex].copy(url = hist)
                                 }
+                                sniffer.clear()
+                                sniffed.clear()
                                 webViewRef?.loadUrl(hist)
                                 scope.launch { app.container.settings.pushBrowserHistory(hist) }
                             },
@@ -271,99 +352,56 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.spacing.xs, vertical = MaterialTheme.spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
-        ) {
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        val pageUrl = webViewRef?.url ?: address
-                        val name = pageUrl.substringAfterLast('/').substringBefore('?')
-                            .ifBlank { "download.bin" }
-                        val dest = app.container.settings.settings.first().destination
-                            .ifBlank { "library" }
-                        app.container.coordinator.enqueueAndPump(
-                            url = pageUrl,
-                            filename = name,
-                            destination = dest,
-                            source = "browser-direct",
-                        )
-                        status = "Direct enqueue → $dest: $pageUrl"
-                    }
-                },
-            ) {
-                Icon(Icons.Default.Download, contentDescription = "Download")
-                Text(" Direct")
-            }
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        val pageUrl = webViewRef?.url ?: address
-                        val snap = app.container.settings.settings.first()
-                        if (snap.cobaltUrl.isBlank()) {
-                            status = "Set Cobalt URL in Settings first"
-                            return@launch
-                        }
-                        cobaltLoading = true
-                        status = "Asking Cobalt…"
-                        val result = try {
-                            withContext(Dispatchers.IO) {
-                                app.container.cobalt.request(snap.cobaltUrl, snap.cobaltKey, pageUrl)
-                            }
-                        } finally {
-                            cobaltLoading = false
-                        }
-                        when (result) {
-                            is CobaltResult.Tunnel -> {
-                                pendingCobaltUrl = result.url
-                                pendingCobaltName = result.filename ?: "cobalt.bin"
-                                status = "Confirm Cobalt URL to enqueue"
-                            }
-                            is CobaltResult.Redirect -> {
-                                pendingCobaltUrl = result.url
-                                pendingCobaltName = result.filename ?: "cobalt.bin"
-                                status = "Confirm Cobalt URL to enqueue"
-                            }
-                            is CobaltResult.Picker -> {
-                                if (result.items.isEmpty()) {
-                                    status = "Empty picker"
-                                    pendingCobaltItems = emptyList()
-                                } else {
-                                    pendingCobaltItems = result.items
-                                    pendingCobaltUrl = null
-                                    status = "Pick quality (${result.items.size} options)"
-                                }
-                            }
-                            is CobaltResult.Error -> status = result.message
-                        }
-                    }
-                },
-            ) { Text("Cobalt") }
-        }
-        if (cobaltLoading) {
-            Row(
-                Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(MaterialTheme.spacing.iconSm), strokeWidth = MaterialTheme.spacing.stroke)
-                Text("Working with Cobalt…", style = MaterialTheme.typography.bodySmall)
-            }
-        }
         if (status.isNotBlank()) {
             Text(
                 status,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = MaterialTheme.spacing.sm),
             )
         }
-        val confirmUrl = pendingCobaltUrl
-        if (confirmUrl != null) {
-            Column(Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs)) {
+
+        // Sniffed media candidates from this page (Browser tab only).
+        if (sniffed.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs),
+            ) {
+                Text("Detected (${sniffed.size})", style = MaterialTheme.typography.titleSmall)
+                sniffed.take(8).forEach { u ->
+                    TextButton(
+                        onClick = {
+                            when (val gate = UrlSafety.checkMediaUrl(u, resolveDns = false)) {
+                                is UrlSafety.Check.Reject -> status = "Blocked: ${gate.reason}"
+                                UrlSafety.Check.Ok -> {
+                                    pendingMediaUrl = u
+                                    pendingMediaName = u.substringAfterLast('/').substringBefore('?')
+                                        .ifBlank { "sniffed.mp4" }
+                                    status = "Confirm sniffed URL"
+                                }
+                            }
+                        },
+                    ) {
+                        Text(u.take(72) + if (u.length > 72) "…" else "", maxLines = 1)
+                    }
+                }
+                TextButton(onClick = {
+                    sniffer.clear()
+                    sniffed.clear()
+                    status = "Sniffer cleared"
+                }) { Text("Clear detected") }
+            }
+        }
+
+        pendingMediaUrl?.let { confirmUrl ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
+            ) {
+                Text("Enqueue this URL", style = MaterialTheme.typography.titleSmall)
                 Text(
                     confirmUrl,
                     style = MaterialTheme.typography.bodySmall,
@@ -377,64 +415,65 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                     .ifBlank { "library" }
                                 app.container.coordinator.enqueueAndPump(
                                     url = confirmUrl,
-                                    filename = pendingCobaltName,
+                                    filename = pendingMediaName,
                                     destination = dest,
-                                    source = "cobalt",
+                                    source = "extract",
                                     resolvedUrl = confirmUrl,
                                 )
-                                status = "Enqueued → $dest: $confirmUrl"
-                                pendingCobaltUrl = null
+                                status = "Enqueued → $dest"
+                                pendingMediaUrl = null
                             }
                         },
                     ) { Text("Enqueue") }
-                    TextButton(onClick = { pendingCobaltUrl = null; status = "Cancelled" }) {
-                        Text("Cancel")
-                    }
+                    TextButton(onClick = {
+                        pendingMediaUrl = null
+                        status = "Cancelled"
+                    }) { Text("Cancel") }
                 }
             }
         }
-        if (pendingCobaltItems.isNotEmpty()) {
-            Column(Modifier.padding(horizontal = MaterialTheme.spacing.sm, vertical = MaterialTheme.spacing.xxs)) {
-                Text("Cobalt qualities", style = MaterialTheme.typography.titleSmall)
-                pendingCobaltItems.forEachIndexed { index, item ->
-                    val label = buildString {
-                        append(item.type.ifBlank { "item" })
-                        append("  ")
-                        append(item.url.take(64))
-                        if (item.url.length > 64) append("…")
-                    }
+
+        if (pendingChoices.isNotEmpty()) {
+            Column(
+                Modifier.padding(
+                    horizontal = MaterialTheme.spacing.sm,
+                    vertical = MaterialTheme.spacing.xxs,
+                ),
+            ) {
+                Text("Choose quality", style = MaterialTheme.typography.titleSmall)
+                pendingChoices.forEachIndexed { index, item ->
                     TextButton(
                         onClick = {
-                            pendingCobaltUrl = item.url
-                            pendingCobaltName = "cobalt-${item.type.ifBlank { "pick" }}-$index.bin"
-                            pendingCobaltItems = emptyList()
-                            status = "Confirm Cobalt URL to enqueue"
+                            pendingMediaUrl = item.url
+                            pendingMediaName = item.label.ifBlank { "choice-$index" }
+                                .let { if (it.contains('.')) it else "$it.${item.ext ?: "mp4"}" }
+                            pendingChoices = emptyList()
+                            status = "Confirm media URL to enqueue"
                         },
-                    ) { Text(label) }
+                    ) {
+                        Text("${item.label}  ${item.url.take(48)}${if (item.url.length > 48) "…" else ""}")
+                    }
                 }
                 TextButton(onClick = {
-                    pendingCobaltItems = emptyList()
-                    status = "Picker dismissed"
+                    pendingChoices = emptyList()
+                    status = "Dismissed"
                 }) { Text("Dismiss") }
             }
         }
 
         AndroidView(
             factory = { ctx ->
-                // Cheap container first so WebView provider init runs on a later
-                // main-looper turn (ANR finding 2 — avoid barrier stall on first frame).
                 val container = android.widget.FrameLayout(ctx)
+                // Cheap container first so WebView provider init runs on a later
+                // frame (ANR mitigation).
                 container.post {
-                    if (webViewRef != null) return@post
                     val web = WebView(ctx).apply {
-                        val ws = this.settings
-                        ws.javaScriptEnabled = true
-                        ws.domStorageEnabled = true
-                        ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        ws.allowFileAccess = false
-                        ws.allowContentAccess = false
-                        ws.cacheMode = WebSettings.LOAD_DEFAULT
-                        ws.userAgentString = ws.userAgentString + " Kestriel/1.0"
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 if (activeIndex in tabs.indices) {
@@ -443,8 +482,8 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                             }
 
                             override fun onReceivedTitle(view: WebView?, title: String?) {
-                                if (activeIndex in tabs.indices && !title.isNullOrBlank()) {
-                                    tabs[activeIndex] = tabs[activeIndex].copy(title = title)
+                                if (title != null && activeIndex in tabs.indices) {
+                                    tabs[activeIndex] = tabs[activeIndex].copy(title = title.take(40))
                                 }
                             }
                         }
@@ -455,8 +494,23 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                             ): Boolean {
                                 val u = request?.url?.toString() ?: return false
                                 if (u.startsWith("https://") || u == "about:blank") return false
-                                // Block non-https navigations (security F4).
                                 return true
+                            }
+
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): android.webkit.WebResourceResponse? {
+                                val hit = sniffer.onRequest(request)
+                                if (hit != null &&
+                                    UrlSafety.checkMediaUrl(hit, resolveDns = false) is UrlSafety.Check.Ok
+                                ) {
+                                    // Post to main so Compose state updates safely.
+                                    view?.post {
+                                        if (hit !in sniffed) sniffed.add(hit)
+                                    }
+                                }
+                                return super.shouldInterceptRequest(view, request)
                             }
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -502,18 +556,17 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 .weight(1f),
             update = { /* webViewRef owned by factory post */ },
         )
+    }
 
-        DisposableEffect(Unit) {
-            onDispose {
-                val web = webViewRef
-                webViewRef = null
-                if (web != null) {
-                    // Detach before destroy to avoid barrier / Chromium deadlock (ANR).
-                    (web.parent as? android.view.ViewGroup)?.removeView(web)
-                    web.stopLoading()
-                    web.destroy()
-                }
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                removeAllViews()
+                destroy()
             }
+            webViewRef = null
         }
     }
 }

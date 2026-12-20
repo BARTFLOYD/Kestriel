@@ -317,8 +317,20 @@ fun LibraryScreen(
         if (visibleMedia.isEmpty() && !scanning) {
             EmptyHint(
                 title = if (media.isEmpty()) "Nothing here yet" else "No matches",
-                body = if (media.isEmpty()) "Import a file, scan a folder, or download into the library."
+                body = if (media.isEmpty()) "Scan device media, pick a folder, or pull from Web."
                 else "Try clearing search or the favorites filter.",
+                actionLabel = if (media.isEmpty()) "Scan media" else null,
+                onAction = if (media.isEmpty()) {
+                    {
+                        mediaPerms.launch(
+                            arrayOf(
+                                android.Manifest.permission.READ_MEDIA_VIDEO,
+                                android.Manifest.permission.READ_MEDIA_AUDIO,
+                                android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                            ),
+                        )
+                    }
+                } else null,
             )
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {

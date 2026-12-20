@@ -1,5 +1,19 @@
 # Kestriel v1.0.0 — release notes
 
+## Unreleased — Cobalt → on-device yt-dlp + UI themes
+
+- **Themes:** CMYK 60/30/10 worlds — Egg, Lambo, Obsidian, Forest, Custom
+- Taste polish: probe meta without middle-dot chains; plain empty states
+
+
+- **Breaking (settings):** Cobalt URL / API key removed. Legacy DataStore keys stripped on next settings write.
+- Browser **Extract** uses youtubedl-android (yt-dlp) on device; cookies from WebView jar for logged-in sites.
+- Browser **Video Sniffer** via `shouldInterceptRequest` (`.mp4` / `.m3u8` / known CDN patterns); confirm before enqueue.
+- Settings: **Update yt-dlp engine** (user-triggered only).
+- APK ships native Python + FFmpeg (`extractNativeLibs=true`, abiFilters).
+- SSRF: all extractor / sniffer media URLs still pass `UrlSafety.checkMediaUrl`.
+
+
 ## Shipped
 
 ### Library
@@ -26,8 +40,9 @@
 - ETag / Last-Modified captured; If-Range on resume when available (stronger partial resume)
 - Multi-connection Range downloads (up to 4) when Accept-Ranges + size ≥ 4 MiB; connection offsets table for resume
 
-### Cobalt
-- Self-hosted base, encrypted API key, multi-quality picker
+### Extraction
+- On-device yt-dlp (youtubedl-android) + Browser video sniffer
+- Confirm-before-enqueue; UrlSafety on all media URLs
 
 ### Vault
 - KST2 AES-GCM with per-file nonce, AAD-bound frames (role + chunk index), trailer media-count
@@ -50,8 +65,10 @@
 
 ### Architecture & quality bar
 - DownloadCoordinator is the single applyQueue gate (DownloadMachine pure rules)
-- Domain packages; pure Kotlin unit-tested on JVM (machine, UrlSafety, Cobalt, Library sort/filter, VaultCrypto, routes)
+- Domain packages; pure Kotlin unit-tested on JVM (machine, UrlSafety, Library sort/filter, VaultCrypto, VideoSniffer, routes)
 - GitHub Actions: unit tests + assembleDebug (sideload APK artifact) + optional release
+- Room v3: `exportSchema=true`, additive `MIGRATION_1_2` / `MIGRATION_2_3`; **no** `fallbackToDestructiveMigration` (user library/playlists/tasks preserved across upgrades)
+- Multi-range download progress uses suspend callbacks only (no `runBlocking` on IO workers)
 
 ## Still thin / next
 
@@ -63,8 +80,7 @@
 ## Security notes (verified 2026-12-16)
 
 - Non-public download destinations rejected (UrlSafety)
-- Cobalt key in EncryptedSharedPreferences
-- KST2 only; KST1 rejected closed
+- - KST2 only; KST1 rejected closed
 - Opens: memfd (API 30+) or wiped vault-open (tracked + orphan wipe)
 - allowBackup=false, usesCleartextTraffic=false, network_security_config
 - Password CharArray wiped after derive/unlock/create

@@ -6,10 +6,16 @@ import android.app.NotificationManager
 import android.os.Build
 import com.kestriel.data.AppContainer
 import com.kestriel.data.DefaultAppContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class KestrielApp : Application() {
     lateinit var container: AppContainer
         private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -18,6 +24,10 @@ class KestrielApp : Application() {
         com.kestriel.download.DownloadResumeWorker.schedule(this)
         // Never leave decrypted vault opens after process death.
         runCatching { container.vault.wipeOrphanOpens() }
+        // Warm yt-dlp + FFmpeg off main thread (native extract can take seconds).
+        appScope.launch {
+            (container as? DefaultAppContainer)?.warmExtractor()
+        }
     }
 
     private fun createChannels() {

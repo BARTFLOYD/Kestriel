@@ -2,13 +2,12 @@ package com.kestriel.net
 
 import java.net.InetAddress
 import java.net.URI
-import java.net.URL
 
 /**
  * SSRF guards for outbound HTTP.
  *
- * Media / download URLs: https, no userinfo, host must resolve to a global unicast address.
- * Cobalt base URL: https, no userinfo; private/LAN hosts allowed (self-hosted instance).
+ * Media / download / extractor-returned URLs: https, no userinfo,
+ * host must resolve to a global unicast address.
  */
 object UrlSafety {
 
@@ -17,7 +16,7 @@ object UrlSafety {
         data class Reject(val reason: String) : Check()
     }
 
-    /** Media and Cobalt-returned tunnel/redirect/picker URLs. */
+    /** Media URLs from yt-dlp, WebView sniffer, or direct enqueue. */
     fun checkMediaUrl(raw: String, resolveDns: Boolean = true): Check {
         val uri = parseHttpsNoUserinfo(raw) ?: return Check.Reject("URL must be https without userinfo")
         val host = uri.host?.takeIf { it.isNotBlank() }
@@ -39,22 +38,8 @@ object UrlSafety {
         return Check.Ok
     }
 
-    /** User-configured Cobalt API base (LAN allowed). */
-    fun checkCobaltBaseUrl(raw: String): Check {
-        val uri = parseHttpsNoUserinfo(raw) ?: return Check.Reject("Cobalt URL must be https without userinfo")
-        if (uri.host.isNullOrBlank()) return Check.Reject("Missing host")
-        return Check.Ok
-    }
-
     fun requireMediaUrl(raw: String, resolveDns: Boolean = true) {
         when (val c = checkMediaUrl(raw, resolveDns)) {
-            is Check.Reject -> throw UnsafeUrlException(c.reason)
-            Check.Ok -> Unit
-        }
-    }
-
-    fun requireCobaltBaseUrl(raw: String) {
-        when (val c = checkCobaltBaseUrl(raw)) {
             is Check.Reject -> throw UnsafeUrlException(c.reason)
             Check.Ok -> Unit
         }
@@ -71,7 +56,6 @@ object UrlSafety {
         if (!uri.isAbsolute) return null
         if (!uri.scheme.equals("https", ignoreCase = true)) return null
         if (!uri.userInfo.isNullOrEmpty()) return null
-        // Reject weird hierarchical forms
         if (uri.host == null && uri.authority == null) return null
         return uri
     }
@@ -83,7 +67,6 @@ object UrlSafety {
         return try {
             isNonGlobal(InetAddress.getByName(h))
         } catch (_: Exception) {
-            // Not a literal IP — DNS path will decide.
             false
         }
     }
@@ -92,16 +75,13 @@ object UrlSafety {
         if (addr.isAnyLocalAddress) return true
         if (addr.isLoopbackAddress) return true
         if (addr.isLinkLocalAddress) return true
-        if (addr.isSiteLocalAddress) return true // RFC1918 + IPv6 site-local
+        if (addr.isSiteLocalAddress) return true
         if (addr.isMulticastAddress) return true
-        // IPv4 CGNAT / specials often classified as site-local; also block 169.254.0.0/16 already link-local
         val bytes = addr.address
         if (bytes.size == 4) {
             val b0 = bytes[0].toInt() and 0xff
             val b1 = bytes[1].toInt() and 0xff
-            // 100.64.0.0/10 CGNAT
             if (b0 == 100 && b1 in 64..127) return true
-            // 0.0.0.0/8
             if (b0 == 0) return true
         }
         return false

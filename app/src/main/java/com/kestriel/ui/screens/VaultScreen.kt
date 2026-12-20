@@ -102,9 +102,9 @@ fun VaultScreen(
         }
         if (items.isEmpty()) {
             com.kestriel.ui.components.EmptyHint(
-                title = if (unlocked) "Vault is empty" else "Vault locked",
-                body = if (unlocked) "Seal from the library or download with destination set to vault."
-                else "Unlock with your password to browse sealed media.",
+                title = if (unlocked) "Nothing sealed yet" else "Vault locked",
+                body = if (unlocked) "Seal a file from Library, or set download destination to Vault."
+                else "Enter password above, then Unlock.",
             )
         } else {
             LazyColumn(

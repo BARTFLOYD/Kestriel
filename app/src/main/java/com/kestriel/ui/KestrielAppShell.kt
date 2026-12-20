@@ -108,9 +108,9 @@ fun KestrielAppShell(
     }
 
     val primary = listOf(
-        Triple(KestrielRoutes.Library, "Library", Icons.Default.LibraryMusic),
-        Triple(KestrielRoutes.Browser, "Browser", Icons.Default.Language),
-        Triple(KestrielRoutes.Downloads, "Downloads", Icons.Default.Download),
+        Triple(KestrielRoutes.Library, "Files", Icons.Default.LibraryMusic),
+        Triple(KestrielRoutes.Browser, "Web", Icons.Default.Language),
+        Triple(KestrielRoutes.Downloads, "DL", Icons.Default.Download),
         Triple(KestrielRoutes.Vault, "Vault", Icons.Default.Lock),
     )
 

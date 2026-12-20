@@ -4,15 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.kestriel.ui.theme.spacing
 
 /**
- * Calm empty state: short title, one supporting line, optional single action.
+ * Action-first empty state (XPlayer-style): short title, one line, one primary button.
  */
 @Composable
 fun EmptyHint(
@@ -27,11 +27,11 @@ fun EmptyHint(
         modifier
             .fillMaxWidth()
             .padding(vertical = space.md),
-        verticalArrangement = Arrangement.spacedBy(space.xxs),
+        verticalArrangement = Arrangement.spacedBy(space.xs),
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (!body.isNullOrBlank()) {
@@ -42,7 +42,7 @@ fun EmptyHint(
             )
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
+            Button(onClick = onAction) {
                 Text(actionLabel, style = MaterialTheme.typography.labelLarge)
             }
         }

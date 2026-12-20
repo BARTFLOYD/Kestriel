@@ -47,7 +47,7 @@ Kestriel is built for **one person** who wants control without the circus.
 |:----------|:---------------|
 | 🎬 Play audio & video seriously | Media3 / ExoPlayer + background MediaSession |
 | 📥 Pull files without drama | Queue · pause/resume · HTTP Range · concurrency 2 |
-| 🔗 Optional self-hosted fetch | Cobalt instance URL + encrypted API key |
+| 🔗 On-device extract | yt-dlp (youtubedl-android) · WebView media sniffer |
 | 🔐 A real private shelf | Password vault · **KST2** AES-GCM seals |
 | 🌐 Browse without leaving | In-app https WebView tabs |
 
@@ -80,13 +80,13 @@ Kestriel is built for **one person** who wants control without the circus.
   │                 shuffle · resume position               │
   │  ◆  DOWNLOADS   pause / resume / cancel                 │
   │                 → library  or  → vault                  │
-  │  ◆  COBALT      self-hosted base (LAN ok)               │
-  │                 confirm URL before enqueue              │
+  │  ◆  EXTRACT     yt-dlp on-device · confirm before enqueue│
+  │  ◆  SNIFFER     Browser WebView · mp4/m3u8/CDN hits     │
   │  ◆  VAULT       KST2 seals · PBKDF2 600k                │
   │                 wipe-on-lock opens                      │
-  │  ◆  BROWSER     https navigations · direct / Cobalt     │
+  │  ◆  BROWSER     https-only · cookies → yt-dlp           │
   │  ◆  CRAFT UI    Fraunces + Source Sans 3                │
-  │                 dark / light / system                   │
+  │                 Egg / Lambo / Obsidian / Forest / Custom│
   └─────────────────────────────────────────────────────────┘
 ```
 
@@ -95,8 +95,7 @@ Kestriel is built for **one person** who wants control without the circus.
 
 <br/>
 
-PiP · subtitle/audio track pickers · aspect ratio · MediaStore scan ·  
-playlist reorder · vault streaming FD · WorkManager re-drive · richer Cobalt picker  
+PiP polish · richer track pickers · playlist UX depth · cast (explicitly out of v1)  
 
 Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 
@@ -114,7 +113,7 @@ Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
   ║  ✓  public DNS resolve                    ║
   ║  ✓  redirect re-check each hop            ║
   ║  ✓  non-public peers rejected             ║
-  ║  ·  Cobalt *base* may still be your LAN   ║
+  ║  ·  Media URLs gated by UrlSafety         ║
   ╚═══════════════════════════════════════════╝
 
   ╔══════════════════ VAULT ══════════════════╗
@@ -125,7 +124,7 @@ Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
   ╚═══════════════════════════════════════════╝
 
   ╔═════════════════ SECRETS ═════════════════╗
-  ║  ✓  Cobalt key → EncryptedSharedPrefs     ║
+  ║  ✓  yt-dlp update is user-triggered only  ║
   ╚═══════════════════════════════════════════╝
 ```
 
@@ -140,7 +139,7 @@ Full list → [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 | **Language / UI** | Kotlin · Jetpack Compose · Material 3 |
 | **Playback** | Media3 ExoPlayer · MediaSession |
 | **Data** | Room · DataStore |
-| **Network** | OkHttp (download + Cobalt) |
+| **Network** | OkHttp (downloads) · yt-dlp on-device |
 | **Crypto** | AES-GCM vault · AndroidX Security Crypto |
 | **Work** | Foreground service · partials + user resume |
 

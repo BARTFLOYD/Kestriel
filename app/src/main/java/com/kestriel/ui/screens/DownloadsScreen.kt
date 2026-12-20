@@ -97,8 +97,8 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
         val shownTasks = tasks.filter { statusFilter == "all" || it.status == statusFilter }
         if (tasks.isEmpty()) {
             EmptyHint(
-                title = "Nothing in the queue",
-                body = "Paste an https URL below to download into the library or vault.",
+                title = "Queue is empty",
+                body = "Paste an https URL above, or extract from Web.",
             )
         } else if (shownTasks.isEmpty()) {
             Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)

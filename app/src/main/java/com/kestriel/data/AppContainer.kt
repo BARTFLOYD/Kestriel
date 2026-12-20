@@ -1,11 +1,12 @@
 package com.kestriel.data
 
 import android.content.Context
-import com.kestriel.cobalt.CobaltClient
 import com.kestriel.data.db.KestrielDatabase
 import com.kestriel.data.settings.SettingsRepository
 import com.kestriel.download.DownloadCoordinator
 import com.kestriel.download.DownloadRepository
+import com.kestriel.extract.Extractor
+import com.kestriel.extract.YtDlpExtractor
 import com.kestriel.library.LibraryRepository
 import com.kestriel.net.UrlSafety
 import com.kestriel.vault.VaultRepository
@@ -18,7 +19,8 @@ interface AppContainer {
     val library: LibraryRepository
     val vault: VaultRepository
     val downloads: DownloadRepository
-    val cobalt: CobaltClient
+    /** On-device media extractor (yt-dlp). Replaces remote Cobalt. */
+    val extractor: Extractor
     /** Strict media client: no auto-redirect; rejects non-public connected addresses. */
     val http: OkHttpClient
     val coordinator: DownloadCoordinator
@@ -46,13 +48,6 @@ class DefaultAppContainer(context: Context) : AppContainer {
         }
         .build()
 
-    /** Cobalt API base may be LAN; no public-IP network interceptor. */
-    private val cobaltHttp: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
-
     override val database: KestrielDatabase by lazy {
         KestrielDatabase.get(appContext)
     }
@@ -73,8 +68,16 @@ class DefaultAppContainer(context: Context) : AppContainer {
         DownloadRepository(database.taskDao(), database.connectionDao())
     }
 
-    override val cobalt: CobaltClient by lazy {
-        CobaltClient(cobaltHttp)
+    private val ytDlp: YtDlpExtractor by lazy {
+        YtDlpExtractor(appContext)
+    }
+
+    override val extractor: Extractor
+        get() = ytDlp
+
+    /** Warm yt-dlp / FFmpeg off the main thread. Safe to call multiple times. */
+    suspend fun warmExtractor() {
+        ytDlp.ensureInit()
     }
 
     override val coordinator: DownloadCoordinator by lazy {

@@ -1,9 +1,11 @@
 package com.kestriel.data.settings
 
 data class AppSettings(
-    val theme: String = "dark",
-    val cobaltUrl: String = "",
-    val cobaltKey: String = "",
+    val theme: String = "lambo",
+    /** Custom theme role hex (#RRGGBB). Used when theme == "custom". */
+    val color60: String = "",
+    val color30: String = "",
+    val color10: String = "",
     val destination: String = "library",
     val sortKey: String = "added",
     val sortDir: String = "desc",
@@ -17,4 +19,3 @@ data class AppSettings(
     val browserHistory: List<String> = emptyList(),
     val browserBookmarks: List<String> = emptyList(),
 )
-

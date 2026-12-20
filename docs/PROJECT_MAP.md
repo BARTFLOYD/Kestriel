@@ -1,16 +1,16 @@
 # Project map
 
-_Generated 2026-12-16 11:58 UTC by analyze_project.py from files only (no build was run). Treat every statement as a lead to verify, not a fact about runtime behaviour._
+_Generated 2026-12-18 22:12 UTC by analyze_project.py from files only (no build was run). Treat every statement as a lead to verify, not a fact about runtime behaviour._
 
 ## 1. Identity and toolchain
 - root project name: `Kestriel`, build DSL: kotlin-dsl, Gradle wrapper: 8.11.1, version catalog: no
-- UI toolkit: **Compose**; Kotlin files: 60, Java files: 0; LOC (non-blank): {'kotlin:main': 4903, 'kotlin:test': 341}
-- git: branch `main`, 36 commits, working tree clean
+- UI toolkit: **Compose**; Kotlin files: 65, Java files: 0; LOC (non-blank): {'kotlin:main': 5781, 'kotlin:test': 370}
+- git: branch `main`, 38 commits, working tree DIRTY (uncommitted changes)
+  - 2242230 2026-12-18 feat: usable media library + multi-conn downloads
+  - 225df7b 2026-12-16 docs: ship checklist update + tablet smoke guide
   - b66df7c 2026-12-16 docs: finalize RELEASE_NOTES for v1.0.0 ship checklist
   - 0c941dd 2026-12-15 fix(ci): import java.util.UUID in LibraryScreen
   - ac37904 2026-12-15 polish(ui): reduce control density on library, browser, player
-  - b69ae1d 2026-12-15 polish(ui): craft pass — tokens, calm meta, empty states, player stage
-  - 8dcba35 2026-12-15 refactor: modularize Kotlin sources across app packages
 
 ## 2. Modules
 | module | kind | namespace / applicationId | min / target / compile | version | compose | minify | notes |
@@ -27,11 +27,11 @@ _Generated 2026-12-16 11:58 UTC by analyze_project.py from files only (no build 
 ## 4. Architecture signals (counts across main sources)
 | signal | occurrences | files |
 |---|---|---|
-| coroutines | 68 | 18 |
+| coroutines | 85 | 20 |
 | camera_media | 28 | 4 |
-| flow | 21 | 11 |
+| flow | 23 | 11 |
 | compose | 14 | 12 |
-| room | 10 | 10 |
+| room | 12 | 12 |
 | notifications | 9 | 3 |
 | okhttp | 9 | 4 |
 | webview | 9 | 1 |
@@ -42,12 +42,12 @@ _Generated 2026-12-16 11:58 UTC by analyze_project.py from files only (no build 
 | datastore | 2 | 1 |
 | activity | 1 | 1 |
 
-Top packages (files): `com.kestriel.data.db` (10), `com.kestriel.ui.screens` (7), `com.kestriel.download` (6), `com.kestriel.ui.theme` (4), `com.kestriel.library` (3), `com.kestriel.player` (3), `com.kestriel.ui` (3), `com.kestriel.ui.components` (3), `com.kestriel.vault` (2), `com.kestriel.data.settings` (2), `com.kestriel` (1), `com.kestriel.cobalt` (1)
+Top packages (files): `com.kestriel.data.db` (12), `com.kestriel.download` (7), `com.kestriel.ui.screens` (7), `com.kestriel.library` (4), `com.kestriel.ui.theme` (4), `com.kestriel.player` (3), `com.kestriel.ui` (3), `com.kestriel.ui.components` (3), `com.kestriel.vault` (2), `com.kestriel.data.settings` (2), `com.kestriel` (1), `com.kestriel.extract` (3)
 
-Largest main files (hot spots; read these early): `app/src/main/java/com/kestriel/ui/screens/BrowserScreen.kt` (504), `app/src/main/java/com/kestriel/ui/screens/LibraryScreen.kt` (331), `app/src/main/java/com/kestriel/vault/VaultCrypto.kt` (306), `app/src/main/java/com/kestriel/player/PlayerController.kt` (250), `app/src/main/java/com/kestriel/download/DownloadCoordinator.kt` (245), `app/src/main/java/com/kestriel/ui/KestrielAppShell.kt` (227), `app/src/main/java/com/kestriel/vault/VaultRepository.kt` (219), `app/src/main/java/com/kestriel/ui/components/PlayerChrome.kt` (203)
+Largest main files (hot spots; read these early): `app/src/main/java/com/kestriel/ui/screens/BrowserScreen.kt` (504), `app/src/main/java/com/kestriel/download/DownloadEngine.kt` (438), `app/src/main/java/com/kestriel/ui/screens/LibraryScreen.kt` (384), `app/src/main/java/com/kestriel/vault/VaultCrypto.kt` (306), `app/src/main/java/com/kestriel/player/PlayerController.kt` (278), `app/src/main/java/com/kestriel/download/DownloadCoordinator.kt` (256), `app/src/main/java/com/kestriel/ui/components/PlayerChrome.kt` (228), `app/src/main/java/com/kestriel/ui/KestrielAppShell.kt` (227)
 
 ## 5. Tests, CI, hygiene
-- unit tests: 29, instrumented tests: 0; CI: ['.github/workflows/build-apk.yml']; lint baseline: False; Room schemas dir: none
+- unit tests: 32, instrumented tests: 0; CI: ['.github/workflows/build-apk.yml']; lint baseline: False; Room schemas dir: none
 - TODO/FIXME/HACK markers: 0; TODO()/NotImplementedError stubs: 0
 
 ## 6. Persistent contracts (already on user devices - do not change without a migration plan)
@@ -59,8 +59,6 @@ Largest main files (hot spots; read these early): `app/src/main/java/com/kestrie
 | component_service | `.player.PlaybackService` | app/src/main/AndroidManifest.xml |
 | prefs_key | `browser_bookmarks` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:31 |
 | prefs_key | `browser_history` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:30 |
-| prefs_key | `cobalt_key` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:55, app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:99 |
-| prefs_key | `cobalt_url` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:20 |
 | prefs_key | `destination` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:21 |
 | prefs_key | `filter` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:24 |
 | prefs_key | `muted` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:26 |
@@ -71,7 +69,8 @@ Largest main files (hot spots; read these early): `app/src/main/java/com/kestrie
 | prefs_key | `sort_key` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:22 |
 | prefs_key | `theme` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:19 |
 | prefs_key | `volume` | app/src/main/java/com/kestriel/data/settings/SettingsRepository.kt:25 |
-| room_db_version | `1` | app/src/main/java/com/kestriel/data/db/KestrielDatabase.kt:8 |
+| room_db_version | `3` | app/src/main/java/com/kestriel/data/db/KestrielDatabase.kt:10 |
+| room_table | `download_connections` | app/src/main/java/com/kestriel/data/db/ConnectionEntity.kt:9 |
 | room_table | `download_tasks` | app/src/main/java/com/kestriel/data/db/TaskEntity.kt:6 |
 | room_table | `media_items` | app/src/main/java/com/kestriel/data/db/MediaEntity.kt:6 |
 | room_table | `playlist_entries` | app/src/main/java/com/kestriel/data/db/PlaylistEntryEntity.kt:6 |
@@ -80,9 +79,7 @@ Largest main files (hot spots; read these early): `app/src/main/java/com/kestrie
 | permissions | FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, FOREGROUND_SERVICE_MEDIA_PLAYBACK, INTERNET, POST_NOTIFICATIONS, READ_EXTERNAL_STORAGE, READ_MEDIA_AUDIO, READ_MEDIA_VIDEO, WAKE_LOCK | manifest |
 
 ## 7. Baseline static check (Level 0)
-- errors: 0, warnings: 2
-  - WARN DATA-001 x1
-  - WARN DATA-002 x1
+- errors: 0, warnings: 0
   - INFO WRAP-003 x1
 
 ## 8. Risk register (from files only)

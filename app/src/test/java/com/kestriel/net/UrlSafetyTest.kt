@@ -40,18 +40,6 @@ class UrlSafetyTest {
     }
 
     @Test
-    fun cobaltBaseAllowsLanHttps() {
-        val c = UrlSafety.checkCobaltBaseUrl("https://192.168.1.50:9000")
-        assertTrue(c is UrlSafety.Check.Ok)
-    }
-
-    @Test
-    fun cobaltBaseRejectsHttp() {
-        val c = UrlSafety.checkCobaltBaseUrl("http://192.168.1.50:9000")
-        assertTrue(c is UrlSafety.Check.Reject)
-    }
-
-    @Test
     fun nonGlobalDetectsLoopback() {
         assertTrue(UrlSafety.isNonGlobal(InetAddress.getByName("127.0.0.1")))
     }

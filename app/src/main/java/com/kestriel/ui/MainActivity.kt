@@ -39,7 +39,12 @@ class MainActivity : ComponentActivity() {
             val settings by app.container.settings.settings.collectAsState(
                 initial = com.kestriel.data.settings.AppSettings(),
             )
-            KestrielTheme(themeMode = settings.theme) {
+            KestrielTheme(
+                themeMode = settings.theme,
+                color60 = settings.color60,
+                color30 = settings.color30,
+                color10 = settings.color10,
+            ) {
                 KestrielAppShell(
                     controller = controller,
                     deepLinkRoutes = deepLinkRoutes,

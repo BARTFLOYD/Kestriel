@@ -13,7 +13,7 @@ Premium, lightweight, stable all-in-one media application for a **single user** 
 3. Private media vault (real AES-GCM, password, app-private storage)
 4. In-app browser (tabs, address, history, clipboard URL)
 5. IDM-style download manager (queue, pause/resume, destinations)
-6. Cobalt integration (self-hosted instance URL + API key; no DRM circumvention claims)
+6. On-device extraction via yt-dlp (youtubedl-android) + Browser WebView media sniffer
 7. Premium Compose UI
 8. Efficient architecture, testable pure logic where possible
 
@@ -65,38 +65,41 @@ Premium, lightweight, stable all-in-one media application for a **single user** 
 - States: waiting, processing, downloading, paused, completed, failed, cancelled
 - HTTP Range pause/resume; if server ignores Range, restart and say so
 - Destination: library or vault
-- Cobalt path for supported sites; direct HTTP otherwise
+- yt-dlp for supported sites; direct HTTPS enqueue otherwise
 - Duplicate detection for active tasks
 
-## 6. Cobalt
+## 6. Extraction (yt-dlp + sniffer)
 
-- User configures base URL (+ optional API key)
-- Parse tunnel / redirect / picker / error statuses
-- Quality / format selection when API returns options
-- Do not bundle or hard-require public bot-protected endpoints
+- `Extractor` interface; `YtDlpExtractor` runs yt-dlp on-device
+- Optional WebView cookies for logged-in social pages
+- Browser-tab `VideoSniffer` detects .mp4/.m3u8 and CDN media requests
+- Every direct media URL passes `UrlSafety.checkMediaUrl`
+- User-triggered engine update in Settings (sites change often)
+- No remote Cobalt dependency
+
 
 ## 7. UI
 
 - Jetpack Compose, dark default + light
 - Primary navigation: Library, Playlists, Vault, Browser, Downloads
 - Theater / player chrome with essential controls
-- Grab sheet for URL to probe / Cobalt / enqueue
+- Browser Extract + Detected list + confirm before enqueue
 
 ## 8. Architecture
 
 - Domain packages over framework details
 - Room for library/playlists/tasks metadata; DataStore for settings
 - WorkManager + foreground service for downloads and durable work
-- Pure Kotlin for sort, queue machine, cobalt parse, vault framing — unit tested on JVM
+- Pure Kotlin for sort, queue machine, UrlSafety, vault framing — unit tested on JVM
 - GitHub Actions produces APK artifacts; release tag v1.0.0 when feature bar met
 
 ## 9. Testing bar
 
-- Unit tests: sort/filter, download state machine, cobalt parse, vault seal round-trip
+- Unit tests: sort/filter, download state machine, UrlSafety, vault seal round-trip
 - Instrumentation later: playback smoke, permission flows
 - No silent omission of SPEC features; gaps listed in release notes
 
 ## Release
 
-- v1.0.0: debug/release APK via CI, core player + library + vault + downloads + basic browser + Cobalt client wired
+- v1.0.0: debug/release APK via CI, core player + library + vault + downloads + browser + on-device yt-dlp extract
 - Signing secrets required for Play-ready release builds

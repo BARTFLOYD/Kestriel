@@ -95,35 +95,41 @@ fun PlayerChrome(
                 Text(state.title, style = MaterialTheme.typography.titleSmall)
             }
 
-            if (state.durationMs > 0) {
-    
-            val probeLine = buildString {
-                state.probe.width?.let { w ->
-                    state.probe.height?.let { h -> append("${w}×${h}") }
-                }
-                if (state.probe.hdr) {
-                    if (isNotEmpty()) append(" · ")
-                    append("HDR")
-                }
-                val tracks = listOfNotNull(
-                    state.probe.videoTrackCount.takeIf { it > 0 }?.let { "${it}V" },
-                    state.probe.audioTrackCount.takeIf { it > 0 }?.let { "${it}A" },
-                    state.probe.textTrackCount.takeIf { it > 0 }?.let { "${it}T" },
-                )
-                if (tracks.isNotEmpty()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(tracks.joinToString(" "))
-                }
+            // Meta without middle-dot chains (Taste/Hallmark).
+            val resolution = state.probe.width?.let { w ->
+                state.probe.height?.let { h -> "${w}×${h}" }
             }
-            if (probeLine.isNotEmpty()) {
-                Text(
-                    probeLine,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val trackBits = listOfNotNull(
+                state.probe.videoTrackCount.takeIf { it > 0 }?.let { "${it}V" },
+                state.probe.audioTrackCount.takeIf { it > 0 }?.let { "${it}A" },
+                state.probe.textTrackCount.takeIf { it > 0 }?.let { "${it}T" },
+            )
+            if (resolution != null || state.probe.hdr || trackBits.isNotEmpty()) {
+                val line1 = buildString {
+                    if (resolution != null) append(resolution)
+                    if (state.probe.hdr) {
+                        if (isNotEmpty()) append("  ")
+                        append("HDR")
+                    }
+                }
+                if (line1.isNotEmpty()) {
+                    Text(
+                        line1,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (trackBits.isNotEmpty()) {
+                    Text(
+                        trackBits.joinToString("  "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            Slider(
+            if (state.durationMs > 0) {
+                Slider(
                     value = state.positionMs.coerceIn(0, state.durationMs).toFloat(),
                     onValueChange = { controller.seek(it.toLong()) },
                     valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
