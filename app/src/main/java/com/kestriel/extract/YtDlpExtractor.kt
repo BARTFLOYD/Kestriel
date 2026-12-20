@@ -64,13 +64,13 @@ class YtDlpExtractor(
                     is UrlSafety.Check.Reject ->
                         ExtractResult.Error("Media URL blocked: ${gate.reason}")
                     UrlSafety.Check.Ok -> {
-                        val name = info.filename?.takeIf { it.isNotBlank() }
-                            ?: info.title?.takeIf { it.isNotBlank() }?.let { sanitizeFilename(it) + ".mp4" }
-                            ?: "media.mp4"
+                        // VideoInfo field set varies by library version; prefer title only.
+                        val title = runCatching { info.title }.getOrNull()?.takeIf { it.isNotBlank() }
+                        val name = title?.let { sanitizeFilename(it) + ".mp4" } ?: "media.mp4"
                         ExtractResult.Direct(
                             url = direct,
                             filename = name,
-                            title = info.title,
+                            title = title,
                         )
                     }
                 }

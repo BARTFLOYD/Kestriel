@@ -96,10 +96,13 @@ object MediaProbe {
             val colorTransfer = runCatching {
                 retriever.extractMetadata(25 /* METADATA_KEY_COLOR_TRANSFER */)
             }.getOrNull()
+            // VARIANT_BITRATE is API 31+ (const 22); avoid unresolved symbol on older stubs.
+            val variantBitrate = runCatching {
+                retriever.extractMetadata(22)
+            }.getOrNull()
             val hdr = colorTransfer in setOf("6", "7") || // HLG / ST2084 often encoded as ints
                 (mime?.contains("dolby", true) == true) ||
-                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VARIANT_BITRATE) != null &&
-                    (width ?: 0) >= 3840)
+                (variantBitrate != null && (width ?: 0) >= 3840)
 
             var thumbPath = entity?.thumbnailPath
             if (hasVideo && (thumbPath.isNullOrBlank() || !File(thumbPath!!).exists())) {
