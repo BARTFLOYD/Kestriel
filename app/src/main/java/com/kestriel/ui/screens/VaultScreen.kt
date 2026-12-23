@@ -206,7 +206,7 @@ fun VaultScreen(
                 pendingDeleteName = ""
             },
             title = { Text("Delete sealed item") },
-            text = { Text("Remove "$pendingDeleteName" from the vault? This cannot be undone.") },
+            text = { Text("Remove \"$pendingDeleteName\" from the vault? This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {

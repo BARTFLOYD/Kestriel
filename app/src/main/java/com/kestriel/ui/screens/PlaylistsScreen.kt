@@ -255,7 +255,7 @@ fun PlaylistsScreen(modifier: Modifier = Modifier) {
                 pendingDeleteName = ""
             },
             title = { Text("Delete playlist") },
-            text = { Text("Remove "$pendingDeleteName"? Entries are cleared; media files stay in the library.") },
+            text = { Text("Remove \"$pendingDeleteName\"? Entries are cleared; media files stay in the library.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
