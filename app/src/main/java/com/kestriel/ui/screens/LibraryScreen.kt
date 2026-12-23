@@ -361,6 +361,11 @@ fun LibraryScreen(
                             )
                         }
                     },
+                    primaryAction = (if (item.favorite) "Unfavorite" else "Favorite") to {
+                        scope.launch {
+                            app.container.library.setFavorite(item.id, !item.favorite)
+                        }
+                    },
                     secondaryAction = "Seal" to {
                         scope.launch {
                             if (!app.container.vault.isUnlocked) {
@@ -386,11 +391,6 @@ fun LibraryScreen(
                                 scanMessage = it.message ?: "Seal failed"
                             }
                             scanning = false
-                        }
-                    },
-                    tertiaryAction = (if (item.favorite) "Unfav" else "Fav") to {
-                        scope.launch {
-                            app.container.library.setFavorite(item.id, !item.favorite)
                         }
                     },
                 )

@@ -144,9 +144,13 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                                     address = tabs[activeIndex].url
                                     webViewRef?.loadUrl(tabs[activeIndex].url)
                                 },
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(MaterialTheme.spacing.minTouch),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close tab", modifier = Modifier.size(14.dp))
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Close tab",
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     },
@@ -183,6 +187,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
+                label = { Text("Address") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -199,7 +204,9 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     webViewRef?.loadUrl(url)
                     scope.launch { app.container.settings.pushBrowserHistory(url) }
                 },
-            ) { Text("Go") }
+            ) {
+                Text("Go", style = MaterialTheme.typography.labelLarge)
+            }
         }
 
         Row(
@@ -207,9 +214,62 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(horizontal = MaterialTheme.spacing.xs),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = { showHistory = !showHistory }) {
-                Text(if (showHistory) "Hide" else "Bookmarks")
+                Text(
+                    if (showHistory) "Hide lists" else "Lists",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            // Primary download path: extract (yt-dlp) with confirm; direct page URL is secondary.
+            Button(
+                onClick = {
+                    scope.launch {
+                        val pageUrl = webViewRef?.url ?: address
+                        when (val gate = UrlSafety.checkMediaUrl(pageUrl, resolveDns = false)) {
+                            is UrlSafety.Check.Reject -> {
+                                status = "URL blocked: ${gate.reason}"
+                                return@launch
+                            }
+                            UrlSafety.Check.Ok -> Unit
+                        }
+                        extractLoading = true
+                        status = "Extracting…"
+                        try {
+                            val cookies = cookieHeaderFor(pageUrl)
+                            val result = withContext(Dispatchers.IO) {
+                                app.container.extractor.extract(pageUrl, cookies)
+                            }
+                            when (result) {
+                                is ExtractResult.Direct -> {
+                                    pendingMediaUrl = result.url
+                                    pendingMediaName = result.filename ?: "media.mp4"
+                                    status = "Confirm to enqueue"
+                                }
+                                is ExtractResult.Choices -> {
+                                    pendingChoices = result.items
+                                    status = "Pick a quality"
+                                }
+                                is ExtractResult.Error -> {
+                                    status = "Extract failed: ${result.message}"
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            status = "Extract failed: ${t.message ?: "unknown error"}"
+                        } finally {
+                            extractLoading = false
+                        }
+                    }
+                },
+                enabled = !extractLoading,
+            ) {
+                if (extractLoading) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                }
+                Text(" Download", style = MaterialTheme.typography.labelLarge)
             }
             TextButton(
                 onClick = {
@@ -229,51 +289,7 @@ fun BrowserScreen(modifier: Modifier = Modifier) {
                     }
                 },
             ) {
-                Icon(Icons.Default.Download, contentDescription = "Download")
-                Text(" Direct")
-            }
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        val pageUrl = webViewRef?.url ?: address
-                        when (val gate = UrlSafety.checkMediaUrl(pageUrl, resolveDns = false)) {
-                            is UrlSafety.Check.Reject -> {
-                                status = "URL blocked: ${gate.reason}"
-                                return@launch
-                            }
-                            UrlSafety.Check.Ok -> Unit
-                        }
-                        extractLoading = true
-                        status = "Extracting with yt-dlp…"
-                        val cookies = cookieHeaderFor(pageUrl)
-                        val result = withContext(Dispatchers.IO) {
-                            app.container.extractor.extract(pageUrl, cookies)
-                        }
-                        extractLoading = false
-                        when (result) {
-                            is ExtractResult.Direct -> {
-                                pendingMediaUrl = result.url
-                                pendingMediaName = result.filename ?: "media.mp4"
-                                status = "Confirm media URL to enqueue"
-                            }
-                            is ExtractResult.Choices -> {
-                                pendingChoices = result.items
-                                status = "Pick a quality"
-                            }
-                            is ExtractResult.Error -> {
-                                status = "Extract failed: ${result.message}"
-                            }
-                        }
-                    }
-                },
-                enabled = !extractLoading,
-            ) {
-                if (extractLoading) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Download, contentDescription = "Extract")
-                }
-                Text(" Extract")
+                Text("Page URL", style = MaterialTheme.typography.labelLarge)
             }
         }
 

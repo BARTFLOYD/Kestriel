@@ -31,6 +31,14 @@ import com.kestriel.ui.theme.spacing
 import com.kestriel.util.Format
 import kotlinx.coroutines.launch
 
+/** Status filter groups keep Hick ≤4 visible choices. */
+private val statusFilters = listOf(
+    "all" to "All",
+    "active" to "Active",
+    "completed" to "Done",
+    "failed" to "Failed",
+)
+
 @Composable
 fun DownloadsScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as KestrielApp
@@ -39,36 +47,28 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf("all") }
+    val space = MaterialTheme.spacing
 
     Column(
         modifier
             .fillMaxSize()
-            .padding(MaterialTheme.spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs),
+            .padding(space.screen),
+        verticalArrangement = Arrangement.spacedBy(space.xs),
     ) {
         Text("Downloads", style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = {
-            scope.launch { app.container.downloads.clearTerminal() }
-        }) { Text("Clear finished") }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
-            listOf("all", "downloading", "paused", "completed", "failed").forEach { s ->
-                FilterChip(
-                    selected = statusFilter == s,
-                    onClick = { statusFilter = s },
-                    label = { Text(s) },
-                )
-            }
-        }
+
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
             label = { Text("URL") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = filename,
             onValueChange = { filename = it },
             label = { Text("Filename (optional)") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         val settings by app.container.settings.settings.collectAsState(
@@ -93,37 +93,94 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
             app.container.coordinator.enqueueAndPump(url.trim(), name, dest, "direct")
             url = ""
             filename = ""
-        }) { Text("Enqueue") }
-        val shownTasks = tasks.filter { statusFilter == "all" || it.status == statusFilter }
+        }) {
+            Text("Enqueue", style = MaterialTheme.typography.labelLarge)
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(space.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            statusFilters.forEach { (key, label) ->
+                FilterChip(
+                    selected = statusFilter == key,
+                    onClick = { statusFilter = key },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        val shownTasks = tasks.filter { task ->
+            when (statusFilter) {
+                "all" -> true
+                "active" -> task.status in setOf(
+                    "waiting", "processing", "downloading", "paused",
+                )
+                "completed" -> task.status == "completed"
+                "failed" -> task.status in setOf("failed", "cancelled")
+                else -> true
+            }
+        }
+
         if (tasks.isEmpty()) {
             EmptyHint(
                 title = "Queue is empty",
                 body = "Paste an https URL above, or extract from Web.",
             )
         } else if (shownTasks.isEmpty()) {
-            Text("No tasks match filter: \$statusFilter", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyHint(
+                title = "No matches",
+                body = "Try another filter, or clear finished tasks.",
+                actionLabel = "Show all",
+                onAction = { statusFilter = "all" },
+            )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xs)) {
+            if (tasks.any { it.status in setOf("completed", "failed", "cancelled") }) {
+                TextButton(
+                    onClick = {
+                        scope.launch { app.container.downloads.clearTerminal() }
+                    },
+                ) {
+                    Text("Clear finished", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(space.xs)) {
                 items(shownTasks, key = { it.id }) { task ->
                     val total = task.bytesTotal
                     val progress = if (total != null && total > 0) {
                         (task.bytesDone.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                     } else null
+                    val statusLabel = task.status.replaceFirstChar { it.uppercase() }
                     MediaListRow(
                         title = task.filename,
                         meta = buildString {
                             append(Format.bytes(task.bytesDone))
-                            total?.let { append(" / "); append(Format.bytes(it)) }
-                            append("  "); append(task.destination)
+                            total?.let {
+                                append(" / ")
+                                append(Format.bytes(it))
+                            }
+                            append(" · ")
+                            append(task.destination)
                             if (task.connectionCount > 1) {
-                                append("  "); append(task.connectionCount); append(" conn")
+                                append(" · ")
+                                append(task.connectionCount)
+                                append(" conn")
                             }
                         },
                         progress = progress,
-                        statusLabel = task.status,
-                        primaryAction = "Pause" to { app.container.coordinator.pause(task.id) },
-                        secondaryAction = "Resume" to { app.container.coordinator.resume(task.id) },
-                        tertiaryAction = "Cancel" to { app.container.coordinator.cancel(task.id) },
+                        statusLabel = statusLabel,
+                        primaryAction = when (task.status) {
+                            "downloading", "processing", "waiting" ->
+                                "Pause" to { app.container.coordinator.pause(task.id) }
+                            "paused" ->
+                                "Resume" to { app.container.coordinator.resume(task.id) }
+                            else -> null
+                        },
+                        secondaryAction = when (task.status) {
+                            "downloading", "processing", "waiting", "paused" ->
+                                "Cancel" to { app.container.coordinator.cancel(task.id) }
+                            else -> null
+                        },
                     )
                 }
             }

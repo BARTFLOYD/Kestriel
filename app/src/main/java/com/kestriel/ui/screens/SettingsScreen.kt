@@ -171,8 +171,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
         Text("Extractor (yt-dlp)", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Social sites (X, Instagram, TikTok, …) are resolved on-device with yt-dlp. " +
-                "Update the engine when extractions start failing — sites change often.",
+            "Update when site extract starts failing.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -191,7 +190,10 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             },
             enabled = !updating,
         ) {
-            Text(if (updating) "Updating…" else "Update yt-dlp engine")
+            Text(
+                if (updating) "Updating…" else "Update yt-dlp engine",
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
         if (savedMsg.isNotBlank()) {
             Text(

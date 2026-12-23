@@ -41,6 +41,7 @@ import java.io.File
 
 /**
  * Shared list row for library, downloads, vault — optional thumbnail, title, meta, progress/actions.
+ * Call sites should pass only the actions that apply to the current status (Hick ≤2–3 per row).
  */
 @Composable
 fun MediaListRow(
@@ -73,6 +74,8 @@ fun MediaListRow(
             })
         }.getOrNull()
     }
+
+    val actions = listOfNotNull(primaryAction, secondaryAction, tertiaryAction)
 
     Column(
         modifier
@@ -152,16 +155,15 @@ fun MediaListRow(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (primaryAction != null || secondaryAction != null || tertiaryAction != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(space.xxs)) {
-                primaryAction?.let { (label, action) ->
-                    TextButton(onClick = action) { Text(label) }
-                }
-                secondaryAction?.let { (label, action) ->
-                    TextButton(onClick = action) { Text(label) }
-                }
-                tertiaryAction?.let { (label, action) ->
-                    TextButton(onClick = action) { Text(label) }
+        if (actions.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(space.xxs),
+                modifier = Modifier.heightIn(min = space.minTouch),
+            ) {
+                actions.forEach { (label, action) ->
+                    TextButton(onClick = action) {
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
