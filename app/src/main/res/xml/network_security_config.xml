@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Kestriel network policy (production hardening).
+  - Cleartext denied globally.
+  - No domain pins yet: app has no first-party HTTPS API surface.
+  - When a backend is added, pin under domain-config with expiration + backup pins.
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
 </network-security-config>
