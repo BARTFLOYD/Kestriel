@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Kestriel"
 include(":app")
+include(":benchmark")
