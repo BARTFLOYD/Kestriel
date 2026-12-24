@@ -1,0 +1,14 @@
+# Starter Baseline Profile for Kestriel (ART AOT hints).
+# Regenerate via Macrobenchmark + Baseline Profile plugin when a device is available:
+#   ./gradlew :app:generateBaselineProfile
+# Until then this file lists critical startup / first-frame paths by hand.
+
+Lcom/kestriel/KestrielApp;
+Lcom/kestriel/ui/MainActivity;
+Lcom/kestriel/ui/KestrielAppShellKt;
+Lcom/kestriel/ui/KestrielNavKt;
+Lcom/kestriel/data/DefaultAppContainer;
+Lcom/kestriel/data/db/KestrielDatabase;
+Lcom/kestriel/data/db/KestrielDatabase$Companion;
+Lcom/kestriel/player/PlayerController;
+Lcom/kestriel/ui/theme/ThemeKt;
